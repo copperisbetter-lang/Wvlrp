@@ -1,0 +1,1 @@
+Deploy checkpoint: include generated Young Explorer G9 preview from commit c90d398c10dc1d86b0d1bc7407d4d02a019a8824. Verify world-creator/young-explorer-g9-skin-test-20261128.html and four images in world-creator/assets/g9-preview/.
