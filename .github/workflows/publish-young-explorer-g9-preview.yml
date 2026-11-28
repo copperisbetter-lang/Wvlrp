@@ -1,0 +1,29 @@
+name: Publish Young Explorer four G9 skin preview
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-young-explorer-g9-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip install --quiet pillow
+      - name: Build four real G9 image previews and skin-control viewer
+        run: python3 tools/build-young-explorer-g9-preview.py
+      - name: Validate all outputs
+        run: |
+          test "$(find world-creator/assets/g9-preview -name 'option-*.jpg' | wc -l)" -eq 4
+          grep -q 'nativeSkin' world-creator/young-explorer-g9-skin-test-20261128.html
+      - name: Publish new preview only (preserve original)
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add world-creator/assets/g9-preview/ world-creator/young-explorer-g9-skin-test-20261128.html
+          git commit -m 'Publish four G9 skin previews and selectable Young Explorer viewer'
+          git pull --rebase origin main
+          git push origin HEAD:main
