@@ -1,4 +1,4 @@
-name: Genesis 3 adult export path validation
+name: Genesis 3 female identity revision 01
 on:
   push:
     branches: [g3-beach-npc-source-check]
@@ -45,6 +45,126 @@ jobs:
           print("ROOT",str(root/"daz"/"Content"),flush=True)
           out=root/"g3-adults";out.mkdir(exist_ok=True)
           presets={"woman-1":"People/Genesis 3 Female/Genesis 3 Female.duf","woman-2":"People/Genesis 3 Female/Characters/Nala.duf","woman-3":"People/Genesis 3 Female/Characters/FR Andrea.duf"}
+          from mathutils import Vector
+          import math, random
+          from math import sin,cos,pi,exp
+          def customize(name,body,rig):
+              idx=int(name[-1])-1
+              bpy.context.view_layer.update()
+              mw=body.matrix_world.copy(); inv=mw.inverted()
+              evaluated=body.evaluated_get(bpy.context.evaluated_depsgraph_get())
+              pts=[mw@v.co for v in evaluated.data.vertices]
+              assert len(pts)==len(body.data.vertices)
+              z0=min(v.z for v in pts); z1=max(v.z for v in pts); h=z1-z0
+              assert h>0.5 and h<3.0, h
+              headpts=[p for p in pts if p.z>z0+.895*h]
+              assert len(headpts)>100
+              xmin=min(p.x for p in headpts); xmax=max(p.x for p in headpts)
+              ymin=min(p.y for p in headpts); ymax=max(p.y for p in headpts)
+              cx=(xmin+xmax)/2; cy=(ymin+ymax)/2
+              rx=(xmax-xmin)/2; ry=(ymax-ymin)/2
+              # Blender DAZ importer uses Z-up, face towards -Y.
+              front=-1
+              torso=[p for p in pts if .69<(p.z-z0)/h<.79 and abs(p.x-cx)<.12*h]
+              assert torso
+              midy=(min(p.y for p in torso)+max(p.y for p in torso))/2
+              if not body.data.shape_keys: body.shape_key_add(name="Basis")
+              basis=body.data.shape_keys.key_blocks[0]
+              shape=body.shape_key_add(name="Beach adult silhouette",from_mix=False)
+              bust=[.17,.035,-.12][idx]
+              hips=[.055,.005,-.045][idx]
+              waist=[.025,0,-.035][idx]
+              def bell(z,c,s): return exp(-((z-c)/s)**2)
+              changed=0
+              for i,p in enumerate(pts):
+                  z=(p.z-z0)/h; x=p.x-cx
+                  core=exp(-(abs(x)/(.13*h))**6)
+                  hip=hips*bell(z,.53,.105)*core
+                  w=waist*bell(z,.66,.07)*core
+                  fore=max(0,front*(p.y-midy))
+                  chest=bell(z,.745,.047)*core*min(1,fore/(.035*h))
+                  delta=Vector((x*(hip+w),front*bust*fore*chest,0))
+                  if delta.length>1e-7: changed+=1
+                  shape.data[i].co=basis.data[i].co+inv.to_3x3()@delta
+              shape.slider_min=0;shape.slider_max=1;shape.value=1
+              # Lightweight, custom strand ribbons with layered scalp coverage.
+              rnd=random.Random(761+idx)
+              palettes=[
+                [(0.20,.032,.015),(0.36,.070,.025),(.53,.13,.045),(.12,.016,.008)],
+                [(.19,.095,.044),(.31,.17,.084),(.43,.26,.13),(.11,.054,.024)],
+                [(.77,.69,.49),(.92,.85,.67),(.56,.44,.25),(.35,.27,.15)]]
+              mats=[]
+              for k,c in enumerate(palettes[idx]):
+                  m=bpy.data.materials.new(name+" hair tone "+str(k));m.diffuse_color=(*c,1)
+                  m.use_nodes=True;bs=m.node_tree.nodes.get("Principled BSDF")
+                  bs.inputs["Base Color"].default_value=(*c,1);bs.inputs["Roughness"].default_value=.48
+                  m.use_backface_culling=False;mats.append(m)
+              verts=[];faces=[];mi=[]
+              cz=z1-.054*h; rz=.057*h
+              rx=max(rx,.038*h)*1.06; ry=max(ry,.043*h)*1.06
+              def scalp(a,t,inflate=1):
+                  return Vector((cx+rx*inflate*sin(t)*cos(a),cy+ry*inflate*sin(t)*sin(a),cz+rz*inflate*cos(t)))
+              def limit(a):
+                  f=max(0,-sin(a))
+                  return 1.96-.83*f**2
+              def patch(rows,mat):
+                  start=len(verts);w=len(rows[0])
+                  for row in rows: verts.extend(tuple(v) for v in row)
+                  for j in range(len(rows)-1):
+                      for k in range(w-1):
+                          q=start+j*w+k;faces.append((q,q+1,q+1+w,q+w));mi.append(mat)
+              # Scalp cap: hairline stays above brows, longer behind ears.
+              cap=[]
+              for j in range(15):
+                  t=j/14
+                  cap.append([scalp(2*pi*k/64,limit(2*pi*k/64)*t,1.035) for k in range(65)])
+              patch(cap,3 if idx==2 else 0)
+              length=[.34,.16,.23][idx]*h
+              for j in range(108):
+                  a=2*pi*j/108 + rnd.uniform(-.012,.012)
+                  f=max(0,-sin(a))
+                  # No hanging strands directly in front of eyes.
+                  drop=length*(.15+.85*(1-f**5))*(.81+.23*rnd.random())
+                  if f>.89: drop*=.10
+                  starttheta=.11+rnd.random()*.42
+                  endtheta=limit(a)
+                  width=(.060+.040*rnd.random())
+                  rows=[]
+                  wave=(.012,.004,.009)[idx]*h
+                  for s in range(22):
+                      t=s/21
+                      row=[]
+                      for k in range(5):
+                          u=(k/4-.5)*2
+                          taper=max(.12,min(1,t*8+.2,(1-t)*7+.12))
+                          angle=a+u*width*taper+(.25 if idx==0 else -.12)*sin(pi*t)
+                          if t<.48:
+                              p=scalp(angle,starttheta+(endtheta-starttheta)*t/.48,1.07+.018*(1-u*u))
+                          else:
+                              tt=(t-.48)/.52
+                              p=scalp(angle,endtheta,1.10)
+                              # Part the locks around shoulders, and keep front face clear.
+                              p.x+=(cos(a)*(.065 if idx==0 else .047)*h*tt)
+                              p.y+=max(0,sin(a))*.035*h*tt
+                              p.z-=drop*tt
+                              p.x+=wave*sin((tt*2.2+ j*.071)*pi)*tt
+                              p.y+=wave*.6*cos((tt*2.2+j*.071)*pi)*tt
+                          row.append(p)
+                      rows.append(row)
+                  patch(rows,rnd.choices([0,1,2,3],[5,4,2,1] if idx!=2 else [5,4,3,1])[0])
+              me=bpy.data.meshes.new(name+" layered hair");me.from_pydata(verts,[],faces);me.update()
+              hair=bpy.data.objects.new(name+" custom hair",me);bpy.context.collection.objects.link(hair)
+              for m in mats:me.materials.append(m)
+              for p,m in zip(me.polygons,mi):p.material_index=m;p.use_smooth=True
+              head=next((b for b in rig.data.bones if b.name.lower()=="head"),None)
+              assert head is not None, "head bone missing"
+              vg=hair.vertex_groups.new(name=head.name);vg.add(list(range(len(verts))),1.0,"REPLACE")
+              mod=hair.modifiers.new("Head motion","ARMATURE");mod.object=rig
+              hair["style"]=["long red waves","shoulder-length light brown","platinum blonde with medium highlights"][idx]
+              hair["note"]="Static layered hair, no cloth simulation; visual review required"
+              body["custom_bust_delta"]=bust
+              print("CUSTOM",name,"hair",hair["style"],"vertices",len(verts),"body changed",changed,"height",h,"head bounds",rx,ry,flush=True)
+              return hair,changed
           report={}
           for name,rel in presets.items():
               try:
@@ -71,6 +191,8 @@ jobs:
                   for o in meshes:
                       for m in list(o.modifiers):
                           if m.type=="SUBSURF": o.modifiers.remove(m)
+                  body=max(meshes,key=lambda o:len(o.data.vertices))
+                  hair,changed=customize(name,body,rigs[0])
                   bpy.ops.file.pack_all()
                   bpy.ops.wm.save_as_mainfile(filepath=str(out/(name+".blend")))
                   bpy.ops.export_scene.gltf(filepath=str(out/(name+".glb")),export_format="GLB",export_animations=False,export_yup=True)
@@ -78,7 +200,7 @@ jobs:
                   assert raw[:4]==b"glTF"
                   n=struct.unpack_from("<I",raw,12)[0]; doc=json.loads(raw[20:20+n])
                   assert doc.get("skins") and any("JOINTS_0" in prim["attributes"] for mesh in doc.get("meshes",[]) for prim in mesh["primitives"])
-                  report[name]={"source":rel,"bones":sum(len(r.data.bones) for r in rigs),"weighted_mesh_vertices":sum(len(m.data.vertices) for m in meshes),"bytes":len(raw),"status":"base export only; hair, clothing, proportions and pose require visual QA"}
+                  report[name]={"source":rel,"bones":sum(len(r.data.bones) for r in rigs),"weighted_mesh_vertices":sum(len(m.data.vertices) for m in meshes),"bytes":len(raw),"status":"custom hair and silhouette draft; visual QA pending","hair":hair["style"],"hair_vertices":len(hair.data.vertices),"body_changed":changed}
               except Exception as e:
                   traceback.print_exc()
                   report[name]={"error":str(e)}
@@ -130,7 +252,7 @@ jobs:
       - name: Retain encrypted backups only
         uses: actions/upload-artifact@v4
         with:
-          name: g3-adults-encrypted-backup
+          name: g3-female-identities-r01-encrypted
           path: ${{ runner.temp }}/g3-encrypted/*.enc
           if-no-files-found: error
           retention-days: 30
