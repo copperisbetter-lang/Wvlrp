@@ -88,3 +88,50 @@ jobs:
           assert all("error" not in x for x in report.values()), "One or more native exports failed"
           PY
           "$RUNNER_TEMP/venv/bin/python" "$RUNNER_TEMP/build.py"
+      - name: Encrypt exports before any retention
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/venv/bin/pip" install cryptography
+          cat > "$RUNNER_TEMP/g3-public.pem" <<'PEM'
+          -----BEGIN PUBLIC KEY-----
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA19iKgZ1lKItscZcp8DR+
+          zNL3KDs2BxqAyIpegFR65aOxqSPI+S4Aac62+cqnHU6KBevz1owqxH3mSCEH+PbB
+          GKHVUYHkEbw3JSgTX5loyhra2M45fZpcXCjP48Ct9p1Nxg4fSny3Xia+IPJ9ALAm
+          3ETlbNOBQm/hlHzaEZP4zsojO5wqDPm2Yf7SNxERhA3QfwyRD+qs4WQn/KRI2YKz
+          GOV7bzWu1Ne2tq9HBBrcVG1rYEXeRNy8B9vD0Rc0glSMx9TPJMYpm7LnM0l84wD1
+          jpmvlzIZSNG3GZW5bm2rki8qYr9PBEfV9+CC1O7E2nt4PHgkCSq0mKLXb2f5wi9+
+          ov7GH/MiaBrZz5l4yZ8QRR9mjDFzKQZdfWgN2OgHMHywpzZWuj2k4Bk8F2v9oSnm
+          ZDbM1mEbNrmv2zX2K5ygEszvUFWBFheAvhZjcJapoJVhJJpafZqPLJ9aXf0Vbzfm
+          gf5WC6N12B1mf5+JmdPA+LIJhJZlEwOJZhzz52ASCRTtAgMBAAE=
+          -----END PUBLIC KEY-----
+          PEM
+          "$RUNNER_TEMP/venv/bin/python" - <<'PY'
+          import os, pathlib, json, hashlib, struct
+          from cryptography.hazmat.primitives import serialization, hashes
+          from cryptography.hazmat.primitives.asymmetric import padding
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])
+          pub=serialization.load_pem_public_key((root/"g3-public.pem").read_bytes())
+          src=root/"g3-adults"
+          dst=root/"g3-encrypted"; dst.mkdir(exist_ok=True)
+          for f in sorted(src.iterdir()):
+              if f.suffix not in (".glb",".blend",".json"): continue
+              data=f.read_bytes()
+              key=os.urandom(32); nonce=os.urandom(12)
+              wrapped=pub.encrypt(key,padding.OAEP(mgf=padding.MGF1(hashes.SHA256()),algorithm=hashes.SHA256(),label=None))
+              cipher=AESGCM(key).encrypt(nonce,data,None)
+              assert AESGCM(key).decrypt(nonce,cipher,None)==data
+              blob=b'G3BK1'+struct.pack('>H',len(wrapped))+wrapped+nonce+cipher
+              (dst/(f.name+".enc")).write_bytes(blob)
+              print("ENCRYPTED_BACKUP",f.name,len(data),hashlib.sha256(data).hexdigest(),len(blob),hashlib.sha256(blob).hexdigest(),flush=True)
+          assert len(list(dst.glob("*.glb.enc")))==3
+          assert len(list(dst.glob("*.blend.enc")))==3
+          PY
+      - name: Retain encrypted backups only
+        uses: actions/upload-artifact@v4
+        with:
+          name: g3-adults-encrypted-backup
+          path: ${{ runner.temp }}/g3-encrypted/*.enc
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
