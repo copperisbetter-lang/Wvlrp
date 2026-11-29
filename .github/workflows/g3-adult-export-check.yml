@@ -35,14 +35,13 @@ jobs:
           root=pathlib.Path(os.environ["RUNNER_TEMP"])
           sys.path.insert(0,str(root))
           import addon_utils
-          addon_utils.enable("import_daz", default_set=False, persistent=True)
+          assert addon_utils.enable("import_daz", default_set=True, persistent=True) is not None, "DAZ registration failed"
           from import_daz import api
           api.set_global_setting("contentDirs",[str(root/"daz"/"Content")])
-          from import_daz import globvars
-          if hasattr(globvars,"GS"):
-              gs=globvars.GS
-              gs.contentDirs=[str(root/"daz"/"Content")]
-              if hasattr(gs,"setRootPaths"): gs.setRootPaths()
+          from import_daz.settings import GS
+          GS.contentDirs=[str(root/"daz"/"Content")]
+          GS.setRootPaths()
+          print("DAZ content roots",api.get_root_paths(),flush=True)
           print("ROOT",str(root/"daz"/"Content"),flush=True)
           out=root/"g3-adults";out.mkdir(exist_ok=True)
           presets={"woman-1":"People/Genesis 3 Female/Genesis 3 Female.duf","woman-2":"People/Genesis 3 Female/Characters/Nala.duf","woman-3":"People/Genesis 3 Female/Characters/FR Andrea.duf"}
