@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   export:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - name: Get three authentic G3 female presets
@@ -18,10 +18,15 @@ jobs:
           gh release download Daz --repo copperisbetter-lang/Wvlrp --pattern 'IM00021630-01_Genesis3StarterEssentialsFemale.1.zip' --pattern 'IM00037205-01_NalaforGenesis3Female.zip' --pattern 'IM00044227-01_AndreaforGenesis3Female.zip' --dir "$RUNNER_TEMP"
           mkdir -p "$RUNNER_TEMP/daz"
           for f in "$RUNNER_TEMP"/IM*.zip; do unzip -oq "$f" -d "$RUNNER_TEMP/daz"; done
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
       - name: Install Blender Python and native Daz importer
         run: |
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install 'bpy==5.2.0'
+          python --version
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --extra-index-url https://download.blender.org/pypi/ 'bpy==5.2.0'
+          "$RUNNER_TEMP/venv/bin/python" -c "import bpy; print(bpy.app.version_string)"
           git clone --depth 1 --branch version_5_2_0 https://github.com/Diffeomorphic/import_daz.git "$RUNNER_TEMP/import_daz"
       - name: Import and validate separate rigged character bases
         run: |
