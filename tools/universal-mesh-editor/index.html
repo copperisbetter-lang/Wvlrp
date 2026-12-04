@@ -9,12 +9,21 @@
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/"}}</script>
 </head>
 <body>
-<header><div><strong>Universal Mesh Editor</strong><br><small>WVLRP studio · v0.2</small></div><button id="fit">Frame model</button></header>
+<header><div><strong>Universal Mesh Editor</strong><br><small>WVLRP studio · v0.3</small></div><button id="fit">Frame model</button></header>
 <main><section id="stage"><img id="ref" alt=""><svg id="lasso"><polyline id="outline" fill="#8de1bd33" stroke="#8de1bd" stroke-width="2"/></svg><div id="hud">Starting 3D engine…</div><div id="hint">Orbit: drag to rotate, pinch to zoom.</div></section>
 <aside>
 <div class="group"><div class="row"><label class="file">Open model<input type="file" id="files" multiple accept=".glb,.gltf,.obj,.bin,.png,.jpg,.jpeg,.webp"></label><button id="demo">Demo mesh</button></div><label>Active mesh</label><select id="meshes"></select><div class="row"><button id="undo">Undo mesh</button><button id="redo">Redo mesh</button></div><div id="status" role="status" class="muted">Files stay in your browser.</div></div>
 <details class="group" open><summary>View & sculpt</summary><div class="tools" id="tools"></div><label>Brush radius <span id="radiusVal"></span></label><input id="radius" type="range" min="0.005" max=".5" step=".005" value=".12"><label>Brush strength <span id="strengthVal"></span></label><input id="strength" type="range" min=".01" max="1" step=".01" value=".35"><div class="row"><label class="check"><input id="mirror" type="checkbox">Mirror X</label><label class="check"><input id="wire" type="checkbox">Wireframe</label></div><div class="row"><button id="front">Front</button><button id="side">Side</button><button id="back">Back</button><button id="top">Top</button></div></details>
-<details class="group" open><summary>String deformation</summary><p class="muted">Draw a cord from one side of a rounded surface to the other. Tighten it to form a continuous recessed groove. The ends remain anchored.</p><label>String behavior</label><select id="stringBehavior" class="wide"><option value="tension">Tighten cord (indent)</option><option value="displace">Original displacement</option></select><div id="tensionSettings"><label>Groove width <span id="grooveWidthVal"></span></label><input id="grooveWidth" type="range" min=".003" max=".12" step=".001" value=".025"><label>Maximum groove depth <span id="grooveDepthVal"></span></label><input id="grooveDepth" type="range" min=".002" max=".15" step=".001" value=".035"></div><div id="axisSettings" hidden><label>Pull axis (mesh local)</label><select id="stringAxis" class="wide"><option value="normal">Surface normal</option><option value="x">X</option><option value="y">Y</option><option value="z">Z</option></select></div><label><span id="pullLabel">Cord tension</span> <span id="pullVal">0%</span></label><input id="pull" type="range" min="0" max="1" step=".01" value="0"><div class="row"><button id="applyString">Commit pull</button><button id="clearString">Clear / cancel</button></div></details>
+<details class="group" open><summary>String deformation</summary><p class="muted">Draw a cord from one side of a rounded surface to the other. Tighten it to form a continuous recessed groove. The ends remain anchored.</p><label>String behavior</label><select id="stringBehavior" class="wide"><option value="tension">Tighten cord (indent)</option><option value="displace">Original displacement</option></select><div id="tensionSettings"><label>Groove width <span id="grooveWidthVal"></span></label><input id="grooveWidth" type="range" min=".003" max=".12" step=".001" value=".025"><label>Maximum groove depth <span id="grooveDepthVal"></span></label><input id="grooveDepth" type="range" min=".002" max=".15" step=".001" value=".035">
+<label>Outer spread (beyond groove) <span id="outerSpreadVal"></span></label><input id="outerSpread" type="range" min="0" max=".25" step=".001" value=".065">
+<label>Falloff softness <span id="softnessVal"></span></label><input id="softness" type="range" min="0" max="1" step=".01" value=".65">
+<hr style="border:0;border-top:1px solid #394349">
+<p class="muted">Fold the two banks inward over the recessed cord. The direction of your drawn line defines Bank A and Bank B. Use both together or individually.</p>
+<label>Bank A · pull toward cord <span id="bankAVal"></span></label><input id="bankA" type="range" min="0" max="1.2" step=".01" value="0">
+<label>Bank B · pull toward cord <span id="bankBVal"></span></label><input id="bankB" type="range" min="0" max="1.2" step=".01" value="0">
+<label>Fold bulge / lift <span id="bankLiftVal"></span></label><input id="bankLift" type="range" min="0" max="1.5" step=".01" value=".5">
+<div class="row"><button id="bothBanks">Close both</button><button id="resetBanks">Reset banks</button></div>
+<small>Above 100% can overlap the banks. No automatic collision prevention; inspect from the side before committing.</small></div><div id="axisSettings" hidden><label>Pull axis (mesh local)</label><select id="stringAxis" class="wide"><option value="normal">Surface normal</option><option value="x">X</option><option value="y">Y</option><option value="z">Z</option></select></div><label><span id="pullLabel">Cord tension</span> <span id="pullVal">0%</span></label><input id="pull" type="range" min="0" max="1" step=".01" value="0"><div class="row"><button id="applyString">Commit pull</button><button id="clearString">Clear / cancel</button></div></details>
 <details class="group"><summary>Area selection & transform</summary><p class="muted">Choose Lasso and draw a loop around the area. Selection uses screen projection, including back-facing vertices.</p><div class="row"><button id="selectAll">All</button><button id="selectNone">None</button><button id="invert">Invert</button></div><label>Transform selected vertices (local units)</label><select id="transform" class="wide"><option value="move">Move</option><option value="rotate">Rotate (degrees)</option><option value="scale">Scale (factors)</option></select><div class="axis"><label>X<input id="tx" type="number" step=".05" value="0"></label><label>Y<input id="ty" type="number" step=".05" value="0"></label><label>Z<input id="tz" type="number" step=".05" value="0"></label></div><button id="applyTransform" class="wide">Apply transform</button></details>
 <details class="group"><summary>Skeleton & weight painting</summary><select id="bones"><option>No skeleton</option></select><label class="check"><input type="checkbox" id="showBones">Show skeleton</label><div class="axis"><label>X°<input id="bx" type="number" value="0" step="5"></label><label>Y°<input id="by" type="number" value="0" step="5"></label><label>Z°<input id="bz" type="number" value="0" step="5"></label></div><div class="row"><button id="pose">Apply rotation</button><button id="resetPose">Reset pose</button></div><label>Weight target (selected bone)</label><input id="weight" type="range" min="0" max="1" step=".01" value="1"><button id="weightMode" class="wide">Activate weight brush</button><small>Paint on an unposed skinned mesh; weights are normalized to four influences. Mesh undo includes weight edits.</small></details>
 <details class="group"><summary>Morph targets</summary><div id="morphs" class="muted">Load a mesh to inspect morphs.</div><label>Capture new morph from geometry edits</label><input id="morphName" type="text" placeholder="New morph name"><button id="captureMorph" class="wide">Capture edit as morph</button><small>Uses the mesh's original imported vertex positions. Restores base geometry and activates the new morph.</small></details>
@@ -72,7 +81,7 @@ function frame(dir=V(0,.2,1)){if(!root)return;const box=new T.Box3().setFromObje
 $('fit').onclick=()=>frame();for(const [id,dir] of [['front',V(0,0,1)],['back',V(0,0,-1)],['side',V(1,0,0)],['top',V(0,1,.001)]])$(id).onclick=()=>frame(dir.clone());
 function disposeVisual(obj){if(obj){scene.remove(obj);obj.geometry?.dispose();obj.material?.dispose()}}
 function clearCurveVisual(){disposeVisual(curveLine);curveLine=null}
-function cancelCurve(){if(curveBase){restore(curveBase);curveBase=null}curve=[];curveNormals=[];clearCurveVisual();$('pull').value=0;$('pullVal').textContent='0'}
+function cancelCurve(){if(curveBase){restore(curveBase);curveBase=null}curve=[];curveNormals=[];clearCurveVisual();$('pull').value=0;$('pullVal').textContent=$('stringBehavior').value==='tension'?'0%':'0';resetBanks(false)}
 function removeRoot(){cancelCurve();disposeVisual(selectionDots);selectionDots=null;if(helper){scene.remove(helper);helper.dispose?.();helper=null}if(root){scene.remove(root);root.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(let m of [].concat(o.material))m.dispose()}})}mixer?.stopAllAction();root=null;mesh=null;keys=[];$('keyCount').textContent='0 recorded poses'}
 function load(obj,animations=[],name='Model'){removeRoot();root=obj;root.name ||=name;scene.add(root);root.updateMatrixWorld(true);meshes=[];original=new WeakMap();root.traverse(o=>{if(o.isMesh&&o.geometry?.attributes.position){o.geometry=o.geometry.clone();o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();original.set(o,o.geometry.attributes.position.array.slice());meshes.push(o)}});if(!meshes.length){status('No editable meshes found.');return}clips=animations.slice();mixer=new T.AnimationMixer(root);updateClips();opts($('meshes'),meshes.map((m,i)=>m.name||'Mesh '+(i+1)));chooseMesh(0);frame();setMode('Orbit');status(name+' loaded. '+meshes.length+' editable mesh(es).')}
 function chooseMesh(i){cancelCurve();disposeVisual(selectionDots);selectionDots=null;mesh=meshes[i];if(!mesh)return;selected.clear();clearHistory();mesh.geometry.computeBoundingBox();size=Math.max(mesh.geometry.boundingBox.getSize(V()).length(),.001);bones=mesh.isSkinnedMesh?mesh.skeleton.bones:[];opts($('bones'),bones.map((b,i)=>b.name||'Bone '+i),'No skeleton');if(helper){scene.remove(helper);helper.dispose?.();helper=null}if(bones.length){helper=new T.SkeletonHelper(root);helper.visible=$('showBones').checked;scene.add(helper)}refreshBone();updateMorphs();opts($('materials'),[].concat(mesh.material).map((m,i)=>m.name||'Material '+(i+1)));readMaterial();refreshHUD()}
@@ -112,14 +121,36 @@ function cordProfile(){
 }
 function previewTension(){
   if(!mesh||curve.length<2)return;if(!curveBase)curveBase=snapshot();
-  const a=mesh.geometry.attributes.position,base=curveBase.pos,r=+$('grooveWidth').value*size,rr=r*r,delta=cordProfile();
-  const segments=curve.slice(0,-1).map((v,j)=>{const d=curve[j+1].clone().sub(v);return {v,d,den:d.lengthSq()||1,j}});
+  const a=mesh.geometry.attributes.position,base=curveBase.pos,r=+$('grooveWidth').value*size,spread=+$('outerSpread').value*size,R=r+spread,rr=R*R,delta=cordProfile();
+  const soft=+$('softness').value,A=+$('bankA').value,B=+$('bankB').value,lift=+$('bankLift').value;
+  const arc=[0];for(let j=1;j<curve.length;j++)arc.push(arc[j-1]+curve[j].distanceTo(curve[j-1]));
+  const total=arc[arc.length-1]||1;
+  const segments=curve.slice(0,-1).map((v,j)=>{const d=curve[j+1].clone().sub(v);return {v,d,den:d.lengthSq()||1,j,len:d.length(),tangent:d.clone().normalize()}});
+  const offset=V(),normal=V(),side=V(),tangent=V(),pt=V();
+  function outerFade(t){t=T.MathUtils.clamp(t,0,1);return Math.pow(1-t,.65+soft*2.35)}
   for(let i=0;i<a.count;i++){
     const x=base[i*3],y=base[i*3+1],z=base[i*3+2];let best=rr,tBest=0,jBest=-1;
     for(const seg of segments){const vx=x-seg.v.x,vy=y-seg.v.y,vz=z-seg.v.z;const t=Math.max(0,Math.min(1,(vx*seg.d.x+vy*seg.d.y+vz*seg.d.z)/seg.den));const dx=vx-t*seg.d.x,dy=vy-t*seg.d.y,dz=vz-t*seg.d.z,dist=dx*dx+dy*dy+dz*dz;if(dist<best){best=dist;tBest=t;jBest=seg.j}}
     if(jBest<0){a.setXYZ(i,x,y,z);continue}
-    const f=fall(Math.sqrt(best),r),u=delta[jBest],v=delta[jBest+1];
-    a.setXYZ(i,x+f*(u.x+(v.x-u.x)*tBest),y+f*(u.y+(v.y-u.y)*tBest),z+f*(u.z+(v.z-u.z)*tBest));
+    const seg=segments[jBest],d=Math.sqrt(best),u=delta[jBest],v=delta[jBest+1];
+    // The narrow groove carries full cord pressure. Its outer shoulder fades independently.
+    const f=d<=r?(.22+.78*fall(d,r)):(spread>0?.22*outerFade((d-r)/spread):0);
+    offset.copy(u).lerp(v,tBest).multiplyScalar(spread===0?fall(d,r):f);
+    normal.copy(curveNormals[jBest]).lerp(curveNormals[jBest+1],tBest).normalize();
+    tangent.copy(seg.tangent);side.crossVectors(normal,tangent).normalize();
+    pt.set(x,y,z).sub(seg.v).addScaledVector(seg.d,-tBest);
+    const signed=pt.dot(side),abs=Math.abs(signed);
+    const bank=signed>=0?A:B;
+    // Pin the actual cord and its endpoints. Pull the neighboring bank crest sideways
+    // and lift it above the recess, tapering the displacement into the untouched mesh.
+    const tAlong=(arc[jBest]+seg.len*tBest)/total,endTaper=Math.min(1,tAlong*8,(1-tAlong)*8);
+    const inner=Math.min(1,abs/Math.max(r*.35,1e-9));
+    const bankFade=spread>0?(d<=r?1:outerFade((d-r)/spread)):fall(d,r);
+    const influence=inner*bankFade*endTaper;
+    const pull=abs*bank*influence;
+    offset.addScaledVector(side,-Math.sign(signed)*pull);
+    offset.addScaledVector(normal,Math.min(abs,r+spread*.4)*bank*influence*lift);
+    a.setXYZ(i,x+offset.x,y+offset.y,z+offset.z);
   }
   updateGeometry();showCurve(curve.map((c,j)=>c.clone().add(delta[j])));
 }
@@ -133,8 +164,11 @@ function setStringBehavior(){
   $('pullLabel').textContent=tension?'Cord tension':'Pull amount';$('pull').min=tension?0:-.4;$('pull').max=tension?1:.4;$('pull').step=tension?.01:.005;$('pull').value=0;$('pullVal').textContent=tension?'0%':'0';showCurve();
 }
 $('stringBehavior').onchange=setStringBehavior;
-for(const id of ['grooveWidth','grooveDepth']){$(id).oninput=()=>{$(id+'Val').textContent=(100*+$(id).value).toFixed(1)+'% of mesh size';if($('stringBehavior').value==='tension'&&curveBase)previewString()};$(id).oninput()}
-$('pull').oninput=previewString;$('stringAxis').onchange=previewString;$('applyString').onclick=()=>{if(!curveBase)return;remember(curveBase);curveBase=null;curve=[];curveNormals=[];clearCurveVisual();$('pull').value=0;$('pullVal').textContent='0';status('String deformation committed to mesh.')};$('clearString').onclick=cancelCurve;
+for(const id of ['grooveWidth','grooveDepth','outerSpread','softness','bankA','bankB','bankLift']){$(id).oninput=()=>{$(id+'Val').textContent=(100*+$(id).value).toFixed(['grooveWidth','grooveDepth','outerSpread'].includes(id)?1:0)+'%'+(['grooveWidth','grooveDepth','outerSpread'].includes(id)?' of mesh size':'');if($('stringBehavior').value==='tension'&&curve.length>1)previewString()};$(id).oninput()}
+function resetBanks(preview=true){for(const id of ['bankA','bankB']){$(id).value=0;$(id+'Val').textContent='0%'}if(preview)previewString()}
+$('bothBanks').onclick=()=>{for(const id of ['bankA','bankB']){$(id).value=.95;$(id+'Val').textContent='95%'}previewString()};
+$('resetBanks').onclick=()=>resetBanks();
+$('pull').oninput=previewString;$('stringAxis').onchange=previewString;$('applyString').onclick=()=>{if(!curveBase)return;remember(curveBase);curveBase=null;curve=[];curveNormals=[];clearCurveVisual();$('pull').value=0;$('pullVal').textContent=$('stringBehavior').value==='tension'?'0%':'0';resetBanks(false);status('String deformation committed to mesh.')};$('clearString').onclick=cancelCurve;
 function screenXY(e){let r=canvas.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}
 function inside(x,y,poly){let b=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){let a=poly[i],c=poly[j];if((a[1]>y)!=(c[1]>y)&&x<(c[0]-a[0])*(y-a[1])/(c[1]-a[1])+a[0])b=!b}return b}
 function updateSelection(){disposeVisual(selectionDots);selectionDots=null;if(!mesh)return;let points=[],a=mesh.geometry.attributes.position;let skip=Math.max(1,Math.ceil(selected.size/16000)),k=0;for(const i of selected){if(k++%skip)continue;p.fromBufferAttribute(a,i);mesh.localToWorld(p);points.push(p.clone())}if(points.length){selectionDots=new T.Points(new T.BufferGeometry().setFromPoints(points),new T.PointsMaterial({color:0x9effbf,size:3,sizeAttenuation:false,depthTest:false}));selectionDots.renderOrder=9;scene.add(selectionDots)}refreshHUD()}
