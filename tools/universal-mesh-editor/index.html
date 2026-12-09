@@ -9,10 +9,11 @@
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/"}}</script>
 </head>
 <body>
-<header><div><strong>Universal Mesh Editor</strong><br><small>WVLRP studio · v0.6</small></div><button id="fit">Frame model</button></header>
+<header><div><strong>Universal Mesh Editor</strong><br><small>WVLRP studio · v0.7</small></div><button id="fit">Frame model</button></header>
 <main><section id="stage"><img id="ref" alt=""><svg id="lasso"><polyline id="outline" fill="#8de1bd33" stroke="#8de1bd" stroke-width="2"/></svg><div id="hud">Starting 3D engine…</div><div id="hint">Orbit: drag to rotate, pinch to zoom.</div></section>
 <aside>
-<div class="group"><div class="row"><label class="file">Open model<input type="file" id="files" multiple accept=".glb,.gltf,.obj,.bin,.png,.jpg,.jpeg,.webp"></label><button id="demo">Demo mesh</button></div><label>Active mesh</label><select id="meshes"></select><div class="row"><button id="undo">Undo mesh</button><button id="redo">Redo mesh</button></div><div id="status" role="status" class="muted">Files stay in your browser.</div></div>
+<div class="row" style="margin-bottom:8px"><button id="expandPanels">Expand all</button><button id="collapsePanels">Collapse all</button></div><div id="status" role="status" class="muted">Files stay in your browser.</div>
+<details class="group" open><summary>Model & selection</summary><div class="row"><label class="file">Open model<input type="file" id="files" multiple accept=".glb,.gltf,.obj,.bin,.png,.jpg,.jpeg,.webp"></label><button id="demo">Demo mesh</button></div><label>Active mesh</label><select id="meshes"></select><div class="row"><button id="undo">Undo mesh</button><button id="redo">Redo mesh</button></div></details>
 <details class="group" open><summary>View & sculpt</summary><div class="tools" id="tools"></div><label>Brush radius <span id="radiusVal"></span></label><input id="radius" type="range" min="0.005" max=".5" step=".005" value=".12"><label>Brush strength <span id="strengthVal"></span></label><input id="strength" type="range" min=".01" max="1" step=".01" value=".35"><div class="row"><label class="check"><input id="mirror" type="checkbox">Mirror X</label><label class="check"><input id="wire" type="checkbox">Wireframe</label></div><div class="row"><button id="front">Front</button><button id="side">Side</button><button id="back">Back</button><button id="top">Top</button></div></details>
 <details class="group" open><summary>String deformation</summary><p class="muted">Draw a cord from one side of a rounded surface to the other. Tighten it to dig directly beneath the cord. By default, vertices outside the groove are locked to their original positions. The ends remain anchored.</p><label>String behavior</label><select id="stringBehavior" class="wide"><option value="tension">Tighten cord (indent)</option><option value="displace">Original displacement</option></select><div id="tensionSettings"><label>Crease half-width <span id="grooveWidthVal"></span></label><input id="grooveWidth" type="range" min=".001" max=".12" step=".0005" value=".008"><label>Crease profile</label><select id="creaseProfile" class="wide"><option value="slit">Narrow recessed groove</option><option value="round">Rounded groove</option></select><label class="check"><input id="showCord" type="checkbox" checked>Show cord guide</label><label>Maximum groove depth <span id="grooveDepthVal"></span></label><input id="grooveDepth" type="range" min=".002" max=".15" step=".001" value=".018">
 <label class="check"><input id="lockOutside" type="checkbox" checked>Lock all mesh outside groove</label>
@@ -30,9 +31,22 @@
 <details class="group"><summary>Area selection & transform</summary><p class="muted">Choose Lasso and draw a loop around the area. Selection uses screen projection, including back-facing vertices.</p><div class="row"><button id="selectAll">All</button><button id="selectNone">None</button><button id="invert">Invert</button></div><label>Transform selected vertices (local units)</label><select id="transform" class="wide"><option value="move">Move</option><option value="rotate">Rotate (degrees)</option><option value="scale">Scale (factors)</option></select><div class="axis"><label>X<input id="tx" type="number" step=".05" value="0"></label><label>Y<input id="ty" type="number" step=".05" value="0"></label><label>Z<input id="tz" type="number" step=".05" value="0"></label></div><button id="applyTransform" class="wide">Apply transform</button></details>
 <details class="group"><summary>Skeleton & weight painting</summary><select id="bones"><option>No skeleton</option></select><label class="check"><input type="checkbox" id="showBones">Show skeleton</label><div class="axis"><label>X°<input id="bx" type="number" value="0" step="5"></label><label>Y°<input id="by" type="number" value="0" step="5"></label><label>Z°<input id="bz" type="number" value="0" step="5"></label></div><div class="row"><button id="pose">Apply rotation</button><button id="resetPose">Reset pose</button></div><label>Weight target (selected bone)</label><input id="weight" type="range" min="0" max="1" step=".01" value="1"><button id="weightMode" class="wide">Activate weight brush</button><small>Paint on an unposed skinned mesh; weights are normalized to four influences. Mesh undo includes weight edits.</small></details>
 <details class="group"><summary>Morph targets</summary><div id="morphs" class="muted">Load a mesh to inspect morphs.</div><label>Capture new morph from geometry edits</label><input id="morphName" type="text" placeholder="New morph name"><button id="captureMorph" class="wide">Capture edit as morph</button><small>Uses the mesh's original imported vertex positions. Restores base geometry and activates the new morph.</small></details>
+<details class="group"><summary>Lighting</summary>
+<div class="row"><button id="lightFront">Front</button><button id="lightLeft">Left</button><button id="lightRight">Right</button><button id="lightReset">Reset</button></div>
+<label for="lightAngle">Light angle <output id="lightAngleVal">31°</output></label><input id="lightAngle" type="range" min="-180" max="180" value="31">
+<label for="lightHeight">Light height <output id="lightHeightVal">46°</output></label><input id="lightHeight" type="range" min="-35" max="85" value="46">
+<label for="lightStrength">Light strength</label><input id="lightStrength" type="range" min="0" max="5" step=".1" value="2.3"></details>
+<details class="group"><summary>Outer clothing</summary>
+<label class="file">Add dress or outer garment<input type="file" id="addGarment" accept=".glb,.obj"></label>
+<label for="outerGarments">Added garments</label><select id="outerGarments" class="wide"></select>
+<button id="removeGarment" class="wide" disabled>Remove added garment</button>
+<p class="muted">For prefitted outer layers in the same scale and position. Does not replace or remove the model's existing outfit, or transfer garment weights.</p></details>
 <details class="group"><summary>Materials & textures</summary><label>Material slot</label><select id="materials" class="wide"></select><label>Base color</label><input id="color" type="color" value="#a8b7bf"><label>Roughness</label><input id="roughness" type="range" min="0" max="1" step=".01" value=".65"><label>Metalness</label><input id="metalness" type="range" min="0" max="1" step=".01" value="0"><label>Texture channel</label><select id="mapType" class="wide"><option value="map">Base color</option><option value="normalMap">Normal</option><option value="roughnessMap">Roughness</option><option value="metalnessMap">Metalness</option></select><label class="file">Load texture image<input id="texture" type="file" accept="image/*"></label></details>
 <details class="group"><summary>Reference image</summary><label class="file">Load overlay<input id="refFile" type="file" accept="image/*"></label><label>Opacity</label><input id="opacity" type="range" min="0" max="1" step=".01" value=".4"><button id="hideRef" class="wide">Hide / show overlay</button></details>
-<details class="group"><summary>Animation & keyframes</summary><select id="clips"></select><div class="row"><button id="play">Play clip</button><button id="stop">Stop</button></div><label>Keyframe time (seconds)</label><input id="keyTime" type="number" min="0" step=".1" value="0"><div class="row"><button id="keyframe">Add pose key</button><button id="clearKeys">Clear keys</button></div><button id="makeClip" class="wide">Build recorded clip</button><small id="keyCount">0 recorded poses</small></details>
+<details class="group"><summary>Animation & keyframes</summary><select id="clips"></select><div class="row"><button id="play">Play clip</button><button id="pauseClip" disabled>Pause</button><button id="stop">Stop</button></div>
+<label for="clipTime">Playback position <output id="clipTimeVal">0.00 s</output></label><input id="clipTime" type="range" min="0" max="1" value="0" step=".01" disabled>
+<label for="clipSpeed">Playback speed</label><select id="clipSpeed" class="wide"><option value=".25">¼ speed</option><option value=".5">½ speed</option><option value="1" selected>Normal</option><option value="1.5">1½ speed</option></select>
+<label>Keyframe time (seconds)</label><input id="keyTime" type="number" min="0" step=".1" value="0"><div class="row"><button id="keyframe">Add pose key</button><button id="clearKeys">Clear keys</button></div><button id="makeClip" class="wide">Build recorded clip</button><small id="keyCount">0 recorded poses</small></details>
 <details class="group" open><summary>Save & export</summary><div class="row"><button id="saveGLB">Export GLB</button><button id="saveOBJ">Export OBJ</button></div><p class="muted">GLB preserves supported materials, skeletons, morphs and clips. OBJ is geometry only. Keep the original file separately.</p></details>
 </aside></main>
 <script type="module">
@@ -50,6 +64,15 @@ const canvas=renderer.domElement, orbit=new OrbitControls(camera,canvas);orbit.e
 scene.add(new T.HemisphereLight(0xe4f2ff,0x55606b,2.2));
 const light=new T.DirectionalLight(0xfff1e0,2.3);light.position.set(3,6,5);scene.add(light);
 const fill=new T.DirectionalLight(0xb0cfff,.9);fill.position.set(-4,1,-3);scene.add(fill);
+for(const [id,state] of [['expandPanels',true],['collapsePanels',false]])$(id).onclick=()=>document.querySelectorAll('aside details.group').forEach(d=>d.open=state);
+function applyLight(){
+ const a=T.MathUtils.degToRad(+$('lightAngle').value),e=T.MathUtils.degToRad(+$('lightHeight').value);
+ light.position.set(8*Math.sin(a)*Math.cos(e),8*Math.sin(e),8*Math.cos(a)*Math.cos(e));
+ light.intensity=+$('lightStrength').value;
+ $('lightAngleVal').value=$('lightAngle').value+'°';$('lightHeightVal').value=$('lightHeight').value+'°';
+}
+for(const id of ['lightAngle','lightHeight','lightStrength'])$(id).oninput=applyLight;
+for(const [id,angle,height] of [['lightFront',0,25],['lightLeft',-65,25],['lightRight',65,25],['lightReset',31,46]])$(id).onclick=()=>{$('lightAngle').value=angle;$('lightHeight').value=height;if(id==='lightReset')$('lightStrength').value=2.3;applyLight()};
 const grid=new T.GridHelper(10,20,0x506b70,0x31454c);scene.add(grid);
 let root,mesh,meshes=[],bones=[],mixer,clips=[],helper,mode='Orbit',size=1,selected=new Set(),past=[],future=[],original=new WeakMap(),activePointer=null,dirty=false,lastPoint=null,strokeBase=null,curve=[],curveNormals=[],curveBase=null,curveLine=null,selectionDots=null,keys=[],lasso=[],weightViz=null;
 const ray=new T.Raycaster(), ndc=new T.Vector2(), p=V(), q=V(), w=V(), scratch=V(), dragPlane=new T.Plane();
@@ -85,8 +108,48 @@ $('fit').onclick=()=>frame();for(const [id,dir] of [['front',V(0,0,1)],['back',V
 function disposeVisual(obj){if(obj){scene.remove(obj);obj.geometry?.dispose();obj.material?.dispose()}}
 function clearCurveVisual(){disposeVisual(curveLine);curveLine=null}
 function cancelCurve(){if(curveBase){restore(curveBase);curveBase=null}curve=[];curveNormals=[];clearCurveVisual();$('pull').value=0;$('pullVal').textContent=$('stringBehavior').value==='tension'?'0%':'0';resetBanks(false)}
-function removeRoot(){cancelCurve();disposeVisual(selectionDots);selectionDots=null;if(helper){scene.remove(helper);helper.dispose?.();helper=null}if(root){scene.remove(root);root.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(let m of [].concat(o.material))m.dispose()}})}mixer?.stopAllAction();root=null;mesh=null;keys=[];$('keyCount').textContent='0 recorded poses'}
+function removeRoot(){stopClip();garments.length=0;refreshGarments();cancelCurve();disposeVisual(selectionDots);selectionDots=null;if(helper){scene.remove(helper);helper.dispose?.();helper=null}if(root){scene.remove(root);root.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(let m of [].concat(o.material))m.dispose()}})}mixer?.stopAllAction();root=null;mesh=null;keys=[];$('keyCount').textContent='0 recorded poses'}
 function load(obj,animations=[],name='Model'){removeRoot();root=obj;root.name ||=name;scene.add(root);root.updateMatrixWorld(true);meshes=[];original=new WeakMap();root.traverse(o=>{if(o.isMesh&&o.geometry?.attributes.position){o.geometry=o.geometry.clone();o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();original.set(o,o.geometry.attributes.position.array.slice());meshes.push(o)}});if(!meshes.length){status('No editable meshes found.');return}clips=animations.slice();mixer=new T.AnimationMixer(root);updateClips();opts($('meshes'),meshes.map((m,i)=>m.name||'Mesh '+(i+1)));chooseMesh(0);frame();setMode('Orbit');status(name+' loaded. '+meshes.length+' editable mesh(es).')}
+const garments=[];
+let nextGarmentId=0;
+function refreshGarments(){opts($('outerGarments'),garments.map(g=>g.name),'No added garments');$('removeGarment').disabled=!garments.length;}
+function refreshMeshPicker(preferred){
+ opts($('meshes'),meshes.map((m,i)=>m.name||'Mesh '+(i+1)));
+ const i=Math.max(0,meshes.indexOf(preferred));$('meshes').value=String(i);chooseMesh(i);
+}
+function disposeGarment(o){o.traverse(n=>{if(!n.isMesh)return;n.geometry?.dispose();for(const m of [].concat(n.material||[]))m?.dispose();});}
+$('addGarment').onchange=async e=>{
+ const f=e.target.files[0];e.target.value='';
+ if(!f||!root)return;
+ if(!/\.(glb|obj)$/i.test(f.name)){status('Choose a prefitted GLB or OBJ garment.');return}
+ const target=root,url=URL.createObjectURL(f);
+ try{
+   const o=/\.glb$/i.test(f.name)?(await new GLTFLoader().loadAsync(url)).scene:await new OBJLoader().loadAsync(url);
+   if(root!==target){disposeGarment(o);return}
+   const added=[];const id=++nextGarmentId;
+   o.traverse(n=>{
+     if(n.name)n.name='Outer_'+id+'_'+n.name;
+     if(!n.isMesh||!n.geometry?.attributes.position)return;
+     original.set(n,n.geometry.attributes.position.array.slice());added.push(n);
+   });
+   if(!added.length){disposeGarment(o);status('No editable mesh in that garment.');return}
+   const outer=new T.Group();outer.name='Outer garment '+id;
+   outer.add(o);scene.add(outer);root.attach(outer);
+   garments.push({name:f.name,outer,added});meshes.push(...added);
+   refreshGarments();$('outerGarments').value=String(garments.length-1);refreshMeshPicker(added[0]);
+   status(f.name+' added as an outer garment. Original outfit unchanged.');
+ }catch(err){status('Garment import failed: '+err.message)}finally{URL.revokeObjectURL(url)}
+};
+$('removeGarment').onclick=()=>{
+ const i=Number($('outerGarments').value);const entry=garments[i];
+ if(!entry||entry.outer.parent!==root)return;
+ const keep=entry.added.includes(mesh)?null:mesh;
+ if(!keep)cancelCurve();
+ root.remove(entry.outer);garments.splice(i,1);
+ meshes=meshes.filter(m=>!entry.added.includes(m));
+ refreshGarments();refreshMeshPicker(keep);disposeGarment(entry.outer);
+ status('Added garment removed. Original outfit unchanged.');
+};
 function chooseMesh(i){cancelCurve();disposeVisual(selectionDots);selectionDots=null;mesh=meshes[i];if(!mesh)return;selected.clear();clearHistory();mesh.geometry.computeBoundingBox();size=Math.max(mesh.geometry.boundingBox.getSize(V()).length(),.001);bones=mesh.isSkinnedMesh?mesh.skeleton.bones:[];opts($('bones'),bones.map((b,i)=>b.name||'Bone '+i),'No skeleton');if(helper){scene.remove(helper);helper.dispose?.();helper=null}if(bones.length){helper=new T.SkeletonHelper(root);helper.visible=$('showBones').checked;scene.add(helper)}refreshBone();updateMorphs();opts($('materials'),[].concat(mesh.material).map((m,i)=>m.name||'Material '+(i+1)));readMaterial();refreshHUD()}
 $('meshes').onchange=()=>chooseMesh(+$('meshes').value);
 function demo(){const g=new T.SphereGeometry(1,192,128);const m=new T.Mesh(g,new T.MeshStandardMaterial({color:0xa8b7bf,roughness:.65}));m.name='Practice sphere';load(m,[],'Practice sphere')}
@@ -202,19 +265,37 @@ function finish(e){if(activePointer!==e.pointerId)return;activePointer=null;if(m
 canvas.addEventListener('pointerup',finish);canvas.addEventListener('pointercancel',finish);canvas.addEventListener('lostpointercapture',finish);
 function refreshBone(){let b=bones[+$('bones').value];for(let [id,axis] of [['bx','x'],['by','y'],['bz','z']])$(id).value=b?Math.round(T.MathUtils.radToDeg(b.rotation[axis])*10)/10:0}
 $('bones').onchange=refreshBone;$('showBones').onchange=()=>{if(helper)helper.visible=$('showBones').checked};
-$('pose').onclick=()=>{let b=bones[+$('bones').value];if(!b)return;mixer?.stopAllAction();b.rotation.set(...['bx','by','bz'].map(id=>T.MathUtils.degToRad(+$(id).value)));root.updateMatrixWorld(true);status('Bone rotation applied.')};
-$('resetPose').onclick=()=>{mixer?.stopAllAction();for(let m of meshes)if(m.isSkinnedMesh)m.skeleton.pose();root?.updateMatrixWorld(true);refreshBone()};$('weightMode').onclick=()=>{if(!bones.length){status('Select a skinned mesh first.');return}$('resetPose').click();setMode('Weight')};
+$('pose').onclick=()=>{let b=bones[+$('bones').value];if(!b)return;stopClip();b.rotation.set(...['bx','by','bz'].map(id=>T.MathUtils.degToRad(+$(id).value)));root.updateMatrixWorld(true);status('Bone rotation applied.')};
+$('resetPose').onclick=()=>{stopClip();for(let m of meshes)if(m.isSkinnedMesh)m.skeleton.pose();root?.updateMatrixWorld(true);refreshBone()};$('weightMode').onclick=()=>{if(!bones.length){status('Select a skinned mesh first.');return}$('resetPose').click();setMode('Weight')};
 function updateMorphs(){let box=$('morphs');box.replaceChildren();let dict=mesh?.morphTargetDictionary||{};for(const [name,i] of Object.entries(dict)){let l=document.createElement('label'),t=document.createElement('span'),r=document.createElement('input');t.textContent=name;r.type='range';r.min='-1';r.max='1';r.step='.01';r.value=mesh.morphTargetInfluences[i]||0;r.oninput=()=>{mesh.morphTargetInfluences[i]=+r.value};l.append(t,r);box.append(l)}if(!box.children.length)box.textContent='No morph targets on this mesh.'}
 $('captureMorph').onclick=()=>{if(!mesh)return;cancelCurve();let g=mesh.geometry,a=g.attributes.position,base=original.get(mesh);if(!base||base.length!==a.array.length){status('Original topology unavailable.');return}let name=$('morphName').value.trim()||'Morph_'+Date.now();if(Object.hasOwn(mesh.morphTargetDictionary||{},name)){status('Choose a unique morph name.');return}let targets=g.morphAttributes.position||[];let data=new Float32Array(base.length);let changed=false;for(let i=0;i<data.length;i++){let d=a.array[i]-base[i];if(Math.abs(d)>1e-7)changed=true;data[i]=g.morphTargetsRelative||!targets.length?d:a.array[i]}if(!changed){status('Edit geometry before capturing a morph.');return}if(!targets.length)g.morphTargetsRelative=true;let previous=(mesh.morphTargetInfluences||[]).slice();let attr=new T.BufferAttribute(data,3);attr.name=name;g.morphAttributes.position=[...targets,attr];if(g.morphAttributes.normal){let zero=new Float32Array(base.length);if(!g.morphTargetsRelative)zero.set(g.attributes.normal.array);let n=new T.BufferAttribute(zero,3);n.name=name;g.morphAttributes.normal.push(n)}a.array.set(base);mesh.updateMorphTargets();previous.forEach((v,i)=>mesh.morphTargetInfluences[i]=v);mesh.morphTargetInfluences[targets.length]=1;clearHistory();updateGeometry();updateMorphs();status('Captured '+name+'. Existing geometry undo history cleared.')};
-function updateClips(){opts($('clips'),clips.map(c=>c.name||'Animation'),'No animation clips')}
-$('play').onclick=()=>{let c=clips[+$('clips').value];if(c&&mixer){mixer.stopAllAction();mixer.clipAction(c).reset().play();setMode('Orbit')}};$('stop').onclick=()=>mixer?.stopAllAction();
+let activeClip=null;
+function syncClip(){
+ const el=$('clipTime');el.disabled=!activeClip;el.max=String(activeClip?.getClip().duration||1);el.value=String(activeClip?.time||0);
+ $('clipTimeVal').value=(activeClip?.time||0).toFixed(2)+' s';
+ $('pauseClip').disabled=!activeClip;$('pauseClip').textContent=activeClip?.paused?'Resume':'Pause';
+}
+function stopClip(){mixer?.stopAllAction();activeClip=null;syncClip()}
+function updateClips(){opts($('clips'),clips.map(c=>c.name||'Animation'),'No animation clips');$('play').disabled=!clips.length;syncClip()}
+$('clips').onchange=stopClip;
+$('play').onclick=()=>{
+ const c=clips[+$('clips').value];if(!c||!mixer)return;
+ stopClip();activeClip=mixer.clipAction(c).reset().play();activeClip.setEffectiveTimeScale(+$('clipSpeed').value);syncClip();setMode('Orbit');
+};
+$('stop').onclick=stopClip;
+$('pauseClip').onclick=()=>{if(activeClip){activeClip.paused=!activeClip.paused;syncClip()}};
+$('clipSpeed').onchange=()=>activeClip?.setEffectiveTimeScale(+$('clipSpeed').value);
+$('clipTime').oninput=()=>{
+ if(!activeClip||!mixer)return;
+ activeClip.time=Math.min(+$('clipTime').value,Math.max(0,activeClip.getClip().duration-1e-6));activeClip.paused=true;mixer.update(0);syncClip();
+};
 $('keyframe').onclick=()=>{if(!bones.length){status('Select a rigged mesh first.');return}let time=+$('keyTime').value;if(!Number.isFinite(time)||time<0)return;if(keys.length&&keys[0].bones.length!==bones.length){status('Clear existing keys before switching rigs.');return}keys=keys.filter(k=>k.time!==time);keys.push({time,bones:bones.map(b=>b.uuid),rot:bones.map(b=>b.quaternion.toArray()),pos:bones.map(b=>b.position.toArray())});keys.sort((a,b)=>a.time-b.time);$('keyCount').textContent=keys.length+' recorded poses'};
 $('clearKeys').onclick=()=>{keys=[];$('keyCount').textContent='0 recorded poses'};
 $('makeClip').onclick=()=>{if(keys.length<2){status('Record at least two poses at different times.');return}let tracks=[],times=keys.map(k=>k.time);keys[0].bones.forEach((id,i)=>{tracks.push(new T.QuaternionKeyframeTrack(id+'.quaternion',times,keys.flatMap(k=>k.rot[i])));tracks.push(new T.VectorKeyframeTrack(id+'.position',times,keys.flatMap(k=>k.pos[i])))});clips.push(new T.AnimationClip('Recorded_'+(clips.length+1),-1,tracks));updateClips();$('clips').value=clips.length-1;status('Recorded animation clip created.')};
 function download(blob,name){let url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}
 $('saveGLB').onclick=async()=>{if(!root)return;try{if(curveBase)$('applyString').click();status('Exporting GLB…');let data=await new GLTFExporter().parseAsync(root,{binary:true,animations:clips,onlyVisible:false});download(new Blob([data],{type:'model/gltf-binary'}),'edited-model.glb');status('GLB export generated.')}catch(e){status('Export error: '+e.message)}};
 $('saveOBJ').onclick=()=>{if(!root)return;try{if(curveBase)$('applyString').click();download(new Blob([new OBJExporter().parse(root)],{type:'text/plain'}),'edited-model.obj');status('OBJ export generated.')}catch(e){status('Export error: '+e.message)}};
-const clock=new T.Clock();function resize(){let r=stage.getBoundingClientRect();if(!r.width||!r.height)return;renderer.setSize(r.width,r.height,false);camera.aspect=r.width/r.height;camera.updateProjectionMatrix()}new ResizeObserver(resize).observe(stage);function tick(){requestAnimationFrame(tick);mixer?.update(Math.min(clock.getDelta(),.05));orbit.update();renderer.render(scene,camera)}
+const clock=new T.Clock();function resize(){let r=stage.getBoundingClientRect();if(!r.width||!r.height)return;renderer.setSize(r.width,r.height,false);camera.aspect=r.width/r.height;camera.updateProjectionMatrix()}new ResizeObserver(resize).observe(stage);function tick(){requestAnimationFrame(tick);const delta=Math.min(clock.getDelta(),.05);mixer?.update(delta);if(activeClip&&!activeClip.paused)syncClip();orbit.update();renderer.render(scene,camera)}
 window.addEventListener('error',e=>status('Error: '+e.message));demo();resize();tick();
 </script>
 </body></html>
