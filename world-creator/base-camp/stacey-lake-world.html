@@ -25,7 +25,20 @@
 #exitWorld{position:fixed;top:63px;left:19px;z-index:11;text-decoration:none;padding:7px 10px;border:1px solid #ffffff77;border-radius:7px;background:#173d40e8;color:#f2f8e9;font:800 11px system-ui;letter-spacing:.04em}
 #exitWorld:focus-visible{outline:2px solid white}
 @media(max-width:520px){#exitWorld{top:51px;left:14px;font-size:10px;padding:6px 8px}}
-</style></head><body><div id="look"></div><header><b>STACEY LAKE</b><small>THE WILD · SEPARATE WORLD</small></header><a id="exitWorld" href="../worlds/index.html" aria-label="Return to The Wild worlds selection">🌎 WORLDS</a><div id="hint">Tap map to walk · joystick to steer · drag to look</div><details id="gameMenu"><summary aria-label="Open game options">GAME OPTIONS ▾</summary><div id="actionConsole" role="group" aria-label="Game actions">
+
+/* Mobile-first controls: no opaque overlay over the game. */
+#pad{bottom:calc(23px + env(safe-area-inset-bottom));left:calc(15px + env(safe-area-inset-left));width:clamp(80px,23vw,110px);height:clamp(80px,23vw,110px);transition:opacity .27s ease;opacity:1}
+#pad.console-joystick-faded{opacity:0;pointer-events:none}
+#pad #nub{width:38%;height:38%;left:31%;top:31%;pointer-events:none}
+#gameMenu{right:calc(9px + env(safe-area-inset-right));width:123px}
+#gameMenu summary{font-size:11px;min-height:40px;background:#103c3ac9}
+#gameMenu[open]{width:158px}
+#gameMenu[open] summary{background:#2d5950}
+#actionConsole #joystickToggle{position:static;grid-column:1/-1}
+#hint{left:calc(15px + env(safe-area-inset-left));bottom:calc(clamp(80px,23vw,110px) + 31px + env(safe-area-inset-bottom));max-width:160px}
+html[data-stacey-first-person] #viewMode,html[data-stacey-first-person] [id^="inspect"],html[data-stacey-first-person] .animMenuLabel{display:none}
+@media(prefers-reduced-motion:reduce){#pad{transition:none}}
+</style></head><body><div id="look"></div><header><b>STACEY LAKE</b><small>THE WILD · SEPARATE WORLD</small></header><a id="exitWorld" href="../worlds/index.html" aria-label="Return to The Wild worlds selection">🌎 WORLDS</a><div id="hint">Drag to look · double-tap to show joystick</div><details id="gameMenu"><summary aria-label="Open game options">GAME OPTIONS ▾</summary><div id="actionConsole" role="group" aria-label="Game actions">
 <button id="actionRun" type="button" aria-pressed="false">RUN</button>
 <button id="actionFly" type="button" aria-pressed="false">FLY</button>
 <button id="actionSwim" type="button" aria-pressed="false">SWIM</button>
@@ -47,8 +60,9 @@
 <button id="quality" type="button">QUALITY</button>
 <button id="stopWalk" type="button">STOP WALK</button>
 <label class="animMenuLabel" for="playerAnimation">GINA PLAYER · 77 ANIMATIONS<select id="playerAnimation" aria-label="Player Gina animation"><option value="">AUTO · walk, run & idle</option></select></label>
-</div></details><button id="joystickToggle" type="button" aria-pressed="true">JOYSTICK ON</button><div id="pad"><div id="nub"></div></div><div id="status">Loading lake…</div><div id="fatal"></div><script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/"}}</script><script type="module">
+<button id="joystickToggle" type="button" aria-controls="pad" aria-pressed="true">HIDE JOYSTICK</button></div></details><div id="pad"><div id="nub"></div></div><div id="status">Loading lake…</div><div id="fatal"></div><script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/"}}</script><script type="module">
 import * as T from 'three';
+ import {installStaceyTouchConsole} from './stacey-touch-console.js';
 import {Water} from 'three/addons/objects/Water.js';
 import {Sky} from 'three/addons/objects/Sky.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -872,11 +886,19 @@ purpleTrails.install(T,scene,photoVisibleGround,soil,new URLSearchParams(locatio
    root.name='Stacey Canyon V6 approved photo-rock';
    // One real sky: remove BLUE photo-background pixels baked into the canyon's
    // dry-rock atlas near the skyline; the scene's Sky then shows through.
-   const patched=new Set();
+   const patched=new Set(), photoMaps=new Set();
+   const maxPhotoAF=renderer.capabilities.getMaxAnisotropy();
+   const canyonDetailAnisotropy=Math.min(maxPhotoAF,mobile?4:8);
    root.traverse(o=>{if(!o.isMesh)return;
     const materials=Array.isArray(o.material)?o.material:[o.material];
     for(const m of materials){if(!m||patched.has(m))continue;patched.add(m);
      m.side=T.DoubleSide;
+     if(m.map&&!photoMaps.has(m.map)){
+      photoMaps.add(m.map);
+      // Preserve the approved embedded atlas; keep oblique wings sharp.
+      m.map.anisotropy=Math.max(m.map.anisotropy,canyonDetailAnisotropy);
+      m.map.needsUpdate=true;
+     }
      if(/OriginalPhotos|SeamBlended|Dry/i.test(m.name||'')){
       m.onBeforeCompile=shader=>{
        shader.vertexShader='varying float photoHeight;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nphotoHeight=position.y;');
@@ -915,9 +937,22 @@ purpleTrails.install(T,scene,photoVisibleGround,soil,new URLSearchParams(locatio
       ].join('\n');
       shader.fragmentShader='varying vec3 hiddenDoorWorld;\n'+shader.fragmentShader.replace(
        '#include <alphatest_fragment>','#include <alphatest_fragment>\n'+doorwayMask);
+      if(m.map){
+       // A single low-contrast, metre-scaled texture tap restores detail where
+       // the original photo UVs stretch. World coordinates join both wings.
+       shader.uniforms.canyonStoneGrain={value:creekBedrockMap};
+       shader.fragmentShader='uniform sampler2D canyonStoneGrain;\n'+shader.fragmentShader.replace(
+        '#include <alphatest_fragment>',`#include <alphatest_fragment>
+        vec2 stratumUV=vec2(hiddenDoorWorld.z*.273+hiddenDoorWorld.x*.149,
+          hiddenDoorWorld.y*.69+hiddenDoorWorld.x*.048-hiddenDoorWorld.z*.073);
+        float grain=texture2D(canyonStoneGrain,stratumUV).r;
+        float nearCanyon=1.-smoothstep(24.,100.,length(cameraPosition-hiddenDoorWorld));
+        diffuseColor.rgb*=1.+(grain-.133)*(.9*nearCanyon+.25);
+        `);
+      }
      };
      const priorProgramKey=m.customProgramCacheKey;
-     m.customProgramCacheKey=()=>String(priorProgramKey?priorProgramKey.call(m):'v6-photo')+'-hidden-entrance-v6';
+     m.customProgramCacheKey=()=>String(priorProgramKey?priorProgramKey.call(m):'v6-photo')+'-hidden-entrance-v6-photo-detail-1-'+Boolean(m.map);
      m.needsUpdate=true;
     }
    });
@@ -1142,6 +1177,21 @@ const water=new Water(waterGeo,{textureWidth:mobile?256:512,textureHeight:mobile
 // sampled from the same terrain function, so color/opacity follow submerged bed.
 water.material.vertexShader='attribute float bedDepth;varying float vBed;\n'+water.material.vertexShader.replace('void main() {','void main() {\nvBed=bedDepth;');
 water.material.fragmentShader='varying float vBed;\n'+water.material.fragmentShader.replace('float rf0 = 0.3;','float rf0 = 0.02;').replace('vec3( 1.5, 1.0, 1.5 )','vec3( .45, 1.0, .45 )');
+// Override the axis-aligned stock normal coordinates, not the reflection
+// pass or shoreline geometry. Same four normal fetches, with varying headings
+// and incommensurate wavelengths to avoid visible square repeat periods.
+water.material.fragmentShader=water.material.fragmentShader.replace(
+ /vec4 getNoise\( vec2 uv \) \{[\s\S]*?\n\s*\}/,`vec4 getNoise( vec2 uv ) {
+  vec2 p=mat2(.927,.375,-.375,.927)*uv;
+  vec2 q=mat2(.613,-.790,.790,.613)*uv;
+  vec2 uv0=p/vec2(19.7,37.2)+vec2(time*.022,-time*.013);
+  vec2 uv1=q/vec2(41.3,24.1)+vec2(.37-time*.017,.19+time*.029);
+  vec2 uv2=(p+q*.31)/vec2(94.1,63.7)+vec2(.61+time*.009,.41-time*.012);
+  vec2 uv3=(q-p*.27)/vec2(137.3,96.5)+vec2(.21-time*.006,.77+time*.005);
+  vec4 wave=texture2D(normalSampler,uv0)*.32+texture2D(normalSampler,uv1)*.28
+           +texture2D(normalSampler,uv2)*.23+texture2D(normalSampler,uv3)*.17;
+  return wave*2.-1.;
+ }`);
 water.material.fragmentShader=water.material.fragmentShader.replace('vec3 outgoingLight = albedo;',`vec3 absorption=mix(vec3(.08,.52,.44),vec3(.005,.10,.23),1.-exp(-vBed*.36));vec3 outgoingLight=mix(absorption,reflectionSample,clamp(reflectance,.05,.82))+sunColor*specularLight*.65;float wetEdge=1.-smoothstep(.0,.22,vBed);float wash=(.5+.5*sin(vBed*23.-time*1.2+worldPosition.x*.3))*wetEdge;outgoingLight+=vec3(.10,.13,.12)*pow(wash,8.);`);
 water.material.fragmentShader=water.material.fragmentShader.replace('gl_FragColor = vec4( outgoingLight, alpha );','gl_FragColor = vec4( outgoingLight, smoothstep(0.0,0.50,vBed)*.96 );');scene.add(water);
 const gltf=new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);const ASSET='https://raw.githubusercontent.com/copperisbetter-lang/Wvlrp/main/world-creator/assets/';
@@ -1227,7 +1277,10 @@ gltf.load(new URL('../../prototypes/gina6-20261102/Gina_6_FITTED_GOLD_BIKINI.glb
  diag.assets.Gina='walking beach (native Walk)';ginaIndicator.textContent='Gina: loaded — walking near spawn beach';
 },undefined,error=>{diag.assets.Gina='FAILED';ginaIndicator.textContent='Gina failed to load: '+String(error?.message||error);diag.errors.push('Gina: '+String(error?.message||error));});
 
-const playerAvatar='Gina 6 (player clone)';let chaseCamera=true;
+const entryParams=new URLSearchParams(location.search);
+const firstPersonEntry=entryParams.get('spawn')==='lake'||entryParams.get('mode')==='first-person';
+document.documentElement.toggleAttribute('data-stacey-first-person',firstPersonEntry);
+const playerAvatar='Gina 6 (player clone)';let chaseCamera=!firstPersonEntry;
 let inspectLock=false,inspectFrozen=false,inspectDistance=3.2,inspectAzimuth=0,inspectElevation=.20;
 let playerHeading=0;
 window.staceyPlayable={avatar:playerAvatar,get view(){return chaseCamera?'third-person':'first-person';},
@@ -1289,6 +1342,7 @@ function syncPlayerCamera(){
  }
 }
 viewButton.onclick=()=>{
+ if(firstPersonEntry)return;
  if(inspectLock)setInspectLock(false);
  chaseCamera=!chaseCamera;
  viewButton.textContent=chaseCamera?'3RD\nPERSON':'1ST\nPERSON';
@@ -1298,6 +1352,7 @@ viewButton.onclick=()=>{
  syncPlayerCamera();
 };
 function setInspectLock(enabled){
+ if(firstPersonEntry)return;
  inspectLock=Boolean(enabled);
  if(inspectLock){
   if(!chaseCamera){
@@ -1307,7 +1362,7 @@ function setInspectLock(enabled){
    viewButton.setAttribute('aria-label','Third-person camera; tap to switch to first-person');
   }
   miniNav.cancel('Inspection camera locked');
-  keys.clear();mx=my=0;moving=null;nub.style.transform='';
+  touchConsole.reset();
   inspectAzimuth=yaw;inspectElevation=.20;inspectDistance=3.2;
   looking=null;
  }else{
@@ -1318,20 +1373,22 @@ function setInspectLock(enabled){
  b.textContent=inspectLock?'UNLOCK INSPECT':'LOCK INSPECT';
  b.setAttribute('aria-pressed',String(inspectLock));
  b.classList.toggle('inspect-pressed',inspectLock);
- document.querySelector('#hint').textContent=inspectLock?'INSPECT: drag to orbit · pinch to zoom · UNLOCK to walk':'Tap map to walk · joystick to steer · drag to look';
+ document.querySelector('#hint').textContent=inspectLock?'INSPECT: drag to orbit · pinch to zoom · UNLOCK to walk':'Drag to look · double-tap to show joystick';
  document.getElementById('inspectFreeze').setAttribute('aria-pressed',String(inspectFrozen));
  syncPlayerCamera();
 }
 document.getElementById('inspectLock').onclick=()=>setInspectLock(!inspectLock);
-document.getElementById('inspectZoomIn').onclick=()=>{if(!inspectLock)setInspectLock(true);inspectDistance=T.MathUtils.clamp(inspectDistance*.78,.65,8);syncPlayerCamera();};
-document.getElementById('inspectZoomOut').onclick=()=>{if(!inspectLock)setInspectLock(true);inspectDistance=T.MathUtils.clamp(inspectDistance*1.25,.65,8);syncPlayerCamera();};
+document.getElementById('inspectZoomIn').onclick=()=>{if(firstPersonEntry)return;if(!inspectLock)setInspectLock(true);inspectDistance=T.MathUtils.clamp(inspectDistance*.78,.65,8);syncPlayerCamera();};
+document.getElementById('inspectZoomOut').onclick=()=>{if(firstPersonEntry)return;if(!inspectLock)setInspectLock(true);inspectDistance=T.MathUtils.clamp(inspectDistance*1.25,.65,8);syncPlayerCamera();};
 document.getElementById('inspectFreeze').onclick=()=>{
+ if(firstPersonEntry)return;
  if(!inspectLock)setInspectLock(true);
  inspectFrozen=!inspectFrozen;ginaPlayer.setFrozen(inspectFrozen);
  const b=document.getElementById('inspectFreeze');b.setAttribute('aria-pressed',String(inspectFrozen));
  b.textContent=inspectFrozen?'RESUME POSE':'FREEZE POSE';
 };
 function showInspectionPose(name){
+ if(firstPersonEntry)return;
  if(!inspectLock)setInspectLock(true);
  if(ginaPlayer.setPose(name)){
   ginaAnimationSelect.value='';
@@ -1394,10 +1451,15 @@ look.onpointermove=e=>{
  if(e.pointerId!==looking)return;
  yaw-=(e.clientX-lx)*.003;pitch=T.MathUtils.clamp(pitch-(e.clientY-ly)*.003,-1.4,1.4);lx=e.clientX;ly=e.clientY;
 };
-look.onpointerup=look.onpointercancel=e=>{inspectPointers.delete(e.pointerId);if(e.pointerId===looking)looking=null;};
-const pad=document.querySelector('#pad'),nub=document.querySelector('#nub');let moving=null;function padMove(e){const r=pad.getBoundingClientRect(),x=e.clientX-r.left-55,y=e.clientY-r.top-55,k=38/Math.max(38,Math.hypot(x,y));mx=x*k/38;my=y*k/38;nub.style.transform=`translate(${mx*38}px,${my*38}px)`}pad.onpointerdown=e=>{if(inspectLock)return;moving=e.pointerId;pad.setPointerCapture(e.pointerId);padMove(e)};pad.onpointermove=e=>{if(e.pointerId===moving)padMove(e)};pad.onpointerup=pad.onpointercancel=()=>{moving=null;mx=my=0;nub.style.transform=''};addEventListener('blur',()=>{keys.clear();mx=my=0;looking=moving=null});
+look.onpointerup=look.onpointercancel=look.onlostpointercapture=e=>{inspectPointers.delete(e.pointerId);if(e.pointerId===looking)looking=null;};
+const pad=document.querySelector('#pad'),nub=document.querySelector('#nub');
+ const touchConsole=installStaceyTouchConsole({pad,nub,look,toggle:document.getElementById('joystickToggle'),
+    isInspecting:()=>inspectLock,onMotion:(x,y)=>{mx=x;my=y;},
+    setLookReset:()=>{keys.clear();looking=null;inspectPointers.clear();}});
+ ginaPlayer.carrier.visible=chaseCamera;
+ syncPlayerCamera();
 document.getElementById('stopWalk').onclick=()=>miniNav.cancel('Walking stopped');
-const joystickToggle=document.getElementById('joystickToggle');joystickToggle.onclick=()=>{const enabled=!pad.classList.toggle('padHidden');joystickToggle.setAttribute('aria-pressed',String(enabled));joystickToggle.textContent=enabled?'JOYSTICK ON':'JOYSTICK OFF';if(!enabled){mx=my=0;moving=null;nub.style.transform='';}};
+
  let last=performance.now(),count=0,frames=0,fps=0;const start=last;function frame(now){if(!window.staceyPause)requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;window.staceyWaterfall?.update(now*.001);ginaBeachNPC?.update(dt);water.material.uniforms.time.value=(now-start)/1000*.26;const xx=inspectLock?0:mx+(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0),yy=inspectLock?0:my+(keys.has('KeyS')?1:0)-(keys.has('KeyW')?1:0),moveSpeed=inspectLock?0:aerial?14:isSitting?0:((isRunning||keys.has('ShiftLeft')||keys.has('ShiftRight'))?3.8:1.25),spd=dt*moveSpeed;const oldX=pos.x,oldZ=pos.z;
 if(Math.hypot(xx,yy)>.10)miniNav.cancel('Joystick steering');
 const autoWalk=inspectLock?{walking:false}:miniNav.step(dt,moveSpeed);
