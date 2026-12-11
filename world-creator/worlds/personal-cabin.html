@@ -81,24 +81,25 @@ const treePositions=[];
 const detailedTrees=[[-12,-5,10],[-16,2,12],[-13,17,11],[12,-9,12],[17,3,11],[13,15,10],[-3,-14,11],[5,-17,12],[-19,-10,11],[18,-15,12]];
 const treeLoader=new GLTFLoader();
 treeLoader.load('../assets/village-pbr-tree_small_02.glb',g=>{const root=g.scene,bounds=new T.Box3().setFromObject(root),size=bounds.getSize(V(0,0,0)),center=bounds.getCenter(V(0,0,0));if(size.y<.05)return;for(const [x,z,h] of detailedTrees){const group=new T.Group(),c=root.clone(true),s=h/size.y;c.scale.setScalar(s);c.position.set(-center.x*s,-bounds.min.y*s,-center.z*s);c.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});group.add(c);group.position.set(x,height(x,z),z);group.rotation.y=r(0,6);scene.add(group);treePositions.push([x,z,.48])}},undefined,e=>console.warn('Real tree asset unavailable; no artificial fallback',e));
-// Full circular woodland photo perimeter, fixed in world space at 100 ft.
+// Approved pre-cut forest panorama. Its own alpha keeps the procedural clouds visible.
 const perimeterRadius=30.48;
-window.cabinScenery={radiusMetres:perimeterRadius,source:'assets/woodland-trail-hd.webp',photo:'loading',sky:'independent'};
-const panorama=new Image();
-panorama.onload=()=>{try{
- const w=Math.min(panorama.naturalWidth,4096),h=1024,c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d',{willReadFrequently:true});
- // Extract the forest belt rather than wrapping the overhead canopy or foreground nadir.
- const top=.075,bottom=.665;ctx.drawImage(panorama,0,panorama.naturalHeight*top,panorama.naturalWidth,panorama.naturalHeight*(bottom-top),0,0,w,h);
- const im=ctx.getImageData(0,0,w,h),p=im.data;const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
- for(let x=0;x<w;x++){const a=x/w*Math.PI*2;
-  // Continuous irregular crown contour; blue/cyan sky openings also keyed out.
-  const crown=.12+.047*Math.sin(a*7+.4)+.025*Math.sin(a*19)+.016*Math.sin(a*39+.9)+.009*Math.sin(a*83);
-  for(let y=0;y<h;y++){let i=(y*w+x)*4,u=y/h,R=p[i]/255,G=p[i+1]/255,B=p[i+2]/255;const blue=smooth(.025,.10,B-R)*smooth(-.015,.035,B-G)*smooth(.27,.65,B);const pale=smooth(.68,.92,Math.min(R,G,B))*(1-smooth(.045,.16,Math.max(R,G,B)-Math.min(R,G,B)));const crownAlpha=smooth(crown-.008,crown+.014,u);const holes=(1-Math.max(blue,pale*.85)*(1-smooth(.33,.67,u)));const bottomFade=1-smooth(.89,1,u);p[i+3]=Math.round(255*crownAlpha*holes*bottomFade)}
- }
- ctx.putImageData(im,0,0);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=T.RepeatWrapping;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());const m=new T.MeshBasicMaterial({map:t,side:T.BackSide,transparent:true,alphaTest:.035,depthWrite:false,fog:false,toneMapped:false});
- const ring=new T.Mesh(new T.CylinderGeometry(perimeterRadius,perimeterRadius,22,160,1,true),m);ring.name='100-foot sky-cut 360 woodland photo wrap';ring.position.y=9.2;ring.renderOrder=-5;scene.add(ring);window.cabinScenery.photo='ready';
- }catch(e){window.cabinScenery.photo='error';console.warn('Woodland panorama processing failed',e)}};
-panorama.onerror=()=>{window.cabinScenery.photo='error';console.warn('Woodland panorama unavailable')};panorama.src='../../assets/woodland-trail-hd.webp';
+const forestPath='../assets/personal-cabin-forest-360-r3.webp';
+window.cabinScenery={radiusMetres:perimeterRadius,source:forestPath,photo:'loading',sky:'independent'};
+new T.TextureLoader().load(forestPath,t=>{
+ t.colorSpace=T.SRGBColorSpace;
+ t.wrapS=T.RepeatWrapping;
+ t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+ const m=new T.MeshBasicMaterial({map:t,side:T.BackSide,transparent:true,alphaTest:.025,depthWrite:false,fog:false,toneMapped:false});
+ const ring=new T.Mesh(new T.CylinderGeometry(perimeterRadius,perimeterRadius,22,160,1,true),m);
+ ring.name='100-foot 360 forest wrap · approved cutout';
+ ring.position.y=9.2;ring.renderOrder=-5;
+ scene.add(ring);
+ window.cabinScenery.photo='ready';
+ window.cabinScenery.width=t.image.width;
+ window.cabinScenery.height=t.image.height;
+},undefined,e=>{
+ window.cabinScenery.photo='error';console.warn('Cabin forest cutout unavailable',e);
+});
 const shrub=mat(0x526e39);for(let i=0;i<110;i++){const x=r(-19,19),z=r(-15,20);if(Math.abs(x)<4.2&&z>-4.4&&z<7.3||pondD(x,z)<1.13||z>6.7&&Math.abs(x-pathX(z))<1.8||Math.hypot(x-FX,z-FZ)<2.5)continue;const y=height(x,z);instance(sphere,shrub,x,y+.2,z,r(.18,.5),r(.15,.35),r(.18,.55),0,r(0,6),0,false)}
 const flower=mat(0xc86e86);for(const x of [-3.65,3.65])for(let i=0;i<25;i++){const z=r(1.2,5.7),xx=x+r(-.33,.33);instance(sphere,shrub,xx,.16,z,.26,.23,.24,0,0,0,false);instance(sphere,flower,xx,.38,z,.085,.07,.085,0,0,0,false)}
 for(const {geo,m,items,shadow} of batch.values()){const o=new T.InstancedMesh(geo,m,items.length);items.forEach((v,i)=>o.setMatrixAt(i,v));o.castShadow=shadow;o.receiveShadow=true;o.instanceMatrix.needsUpdate=true;scene.add(o)}
