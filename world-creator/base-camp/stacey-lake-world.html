@@ -1462,14 +1462,15 @@ const pad=document.querySelector('#pad'),nub=document.querySelector('#nub');
  syncPlayerCamera();
 document.getElementById('stopWalk').onclick=()=>miniNav.cancel('Walking stopped');
 
- let last=performance.now(),count=0,frames=0,fps=0;const start=last;function frame(now){if(!window.staceyPause)requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;window.staceyWaterfall?.update(now*.001);ginaBeachNPC?.update(dt);water.material.uniforms.time.value=(now-start)/1000*.26;let xx=inspectLock?0:mx+(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0),yy=inspectLock?0:my+(keys.has('KeyS')?1:0)-(keys.has('KeyW')?1:0),moveSpeed=inspectLock?0:aerial?14:isSitting?0:((isRunning||keys.has('ShiftLeft')||keys.has('ShiftRight'))?3.8:1.25),spd=dt*moveSpeed;const oldX=pos.x,oldZ=pos.z;
+ let last=performance.now(),count=0,frames=0,fps=0;const start=last;function frame(now){if(!window.staceyPause)requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;window.staceyWaterfall?.update(now*.001);ginaBeachNPC?.update(dt);water.material.uniforms.time.value=(now-start)/1000*.26;const xx=inspectLock?0:mx+(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0),yy=inspectLock?0:my+(keys.has('KeyS')?1:0)-(keys.has('KeyW')?1:0),moveSpeed=inspectLock?0:aerial?14:isSitting?0:((isRunning||keys.has('ShiftLeft')||keys.has('ShiftRight'))?3.8:1.25),spd=dt*moveSpeed;const oldX=pos.x,oldZ=pos.z;
 const groundStick=!inspectLock&&!aerial&&!isSitting&&depthMode!=='dive';
 const steering=stickSteering(yaw,mx,-my,dt,groundStick);
-if(steering){yaw=steering.yaw;xx=0;yy=-steering.forward;}
-else if(groundStick){xx-=mx;yy-=my;}
-if(steering||Math.hypot(xx,yy)>.10)miniNav.cancel('Joystick steering');
+if(steering)yaw=steering.yaw;
+const moveX=steering?0:groundStick?xx-mx:xx;
+const moveY=steering?-steering.forward:groundStick?yy-my:yy;
+if(steering||Math.hypot(moveX,moveY)>.10)miniNav.cancel('Joystick steering');
 const autoWalk=inspectLock?{walking:false}:miniNav.step(dt,moveSpeed);
-if(autoWalk.walking){yaw=autoWalk.yaw;}else{pos.x+=(Math.cos(yaw)*xx+Math.sin(yaw)*yy)*spd;pos.z+=(-Math.sin(yaw)*xx+Math.cos(yaw)*yy)*spd;}
+if(autoWalk.walking){yaw=autoWalk.yaw;}else{pos.x+=(Math.cos(yaw)*moveX+Math.sin(yaw)*moveY)*spd;pos.z+=(-Math.sin(yaw)*moveX+Math.cos(yaw)*moveY)*spd;}
 const r=Math.hypot(pos.x-CX,pos.z-CZ);if(r>338){pos.x=CX+(pos.x-CX)*338/r;pos.z=CZ+(pos.z-CZ)*338/r}let bed=ground(pos.x,pos.z);
 if(aerial){
  // Joystick flies in the looking direction; tilt up to climb, tilt down to descend.
@@ -1482,7 +1483,7 @@ if(!aerial&&depthMode!=='dive'){
  pos.x=contact.x;pos.z=contact.z;bed=contact.floor;
 }
 const swim=bed<CY-.55;if(!aerial){if(swim&&depthMode==='dive'){pos.y=Math.min(CY-1.1,bed+1.7)}else{pos.y=swim?CY+.65:bed+(isSitting?1.05:1.7)}} // Camera tracks the cloned Gina player; first-person remains available in caves.
-const playerMoving=!inspectLock&&(Math.hypot(xx,yy)>.10||autoWalk.walking)&&!isSitting;
+const playerMoving=!inspectLock&&(Math.hypot(moveX,moveY)>.10||autoWalk.walking)&&!isSitting;
 if(steering){playerHeading=yaw;}else if(playerMoving){
  const dx=pos.x-oldX,dz=pos.z-oldZ;
  if(Math.hypot(dx,dz)>.0005){
