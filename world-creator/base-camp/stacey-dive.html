@@ -52,6 +52,7 @@ import {installBass} from './stacey-bass.js';
 import {installGinaBeachWalk} from './gina-beach-npc.js?v=20261103';
 import {installGinaPlayer} from './stacey-gina-player.js?v=20261105-gait2';
 import {installStaceyTapMinimap} from './stacey-tap-minimap.js';
+import {createStickSteering} from './stick-steering.js?v=1';
 import {installStaceyFlatheads} from './stacey-flatheads-restored.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -1426,11 +1427,16 @@ look.onpointermove=e=>{
  yaw-=(e.clientX-lx)*.003;pitch=T.MathUtils.clamp(pitch-(e.clientY-ly)*.003,-1.4,1.4);lx=e.clientX;ly=e.clientY;
 };
 look.onpointerup=look.onpointercancel=e=>{inspectPointers.delete(e.pointerId);if(e.pointerId===looking)looking=null;};
-const pad=document.querySelector('#pad'),nub=document.querySelector('#nub');let moving=null;function padMove(e){const r=pad.getBoundingClientRect(),x=e.clientX-r.left-55,y=e.clientY-r.top-55,k=38/Math.max(38,Math.hypot(x,y));mx=x*k/38;my=y*k/38;nub.style.transform=`translate(${mx*38}px,${my*38}px)`}pad.onpointerdown=e=>{if(inspectLock)return;moving=e.pointerId;pad.setPointerCapture(e.pointerId);padMove(e)};pad.onpointermove=e=>{if(e.pointerId===moving)padMove(e)};pad.onpointerup=pad.onpointercancel=()=>{moving=null;mx=my=0;nub.style.transform=''};addEventListener('blur',()=>{keys.clear();mx=my=0;looking=moving=null});
+const stickSteering=createStickSteering();
+const pad=document.querySelector('#pad'),nub=document.querySelector('#nub');let moving=null;function padMove(e){const r=pad.getBoundingClientRect(),x=e.clientX-r.left-55,y=e.clientY-r.top-55,k=38/Math.max(38,Math.hypot(x,y));mx=x*k/38;my=y*k/38;nub.style.transform=`translate(${mx*38}px,${my*38}px)`}pad.onpointerdown=e=>{if(inspectLock)return;moving=e.pointerId;stickSteering(yaw,0,0,0,false);pad.setPointerCapture(e.pointerId);padMove(e)};pad.onpointermove=e=>{if(e.pointerId===moving)padMove(e)};pad.onpointerup=pad.onpointercancel=()=>{moving=null;mx=my=0;nub.style.transform=''};addEventListener('blur',()=>{keys.clear();mx=my=0;looking=moving=null});
 document.getElementById('stopWalk').onclick=()=>miniNav.cancel('Walking stopped');
 const joystickToggle=document.getElementById('joystickToggle');joystickToggle.onclick=()=>{const enabled=!pad.classList.toggle('padHidden');joystickToggle.setAttribute('aria-pressed',String(enabled));joystickToggle.textContent=enabled?'JOYSTICK ON':'JOYSTICK OFF';if(!enabled){mx=my=0;moving=null;nub.style.transform='';}};
- let last=performance.now(),count=0,frames=0,fps=0;const start=last;function frame(now){if(!window.staceyPause)requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;window.staceyWaterfall?.update(now*.001);ginaBeachNPC?.update(dt);water.material.uniforms.time.value=(now-start)/1000*.26;const xx=inspectLock?0:mx+(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0),yy=inspectLock?0:my+(keys.has('KeyS')?1:0)-(keys.has('KeyW')?1:0),moveSpeed=inspectLock?0:aerial?14:isSitting?0:((isRunning||keys.has('ShiftLeft')||keys.has('ShiftRight'))?3.8:1.25),spd=dt*moveSpeed;const oldX=pos.x,oldZ=pos.z;
-if(Math.hypot(xx,yy)>.10)miniNav.cancel('Joystick steering');
+ let last=performance.now(),count=0,frames=0,fps=0;const start=last;function frame(now){if(!window.staceyPause)requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;window.staceyWaterfall?.update(now*.001);ginaBeachNPC?.update(dt);water.material.uniforms.time.value=(now-start)/1000*.26;let xx=inspectLock?0:mx+(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0),yy=inspectLock?0:my+(keys.has('KeyS')?1:0)-(keys.has('KeyW')?1:0),moveSpeed=inspectLock?0:aerial?14:isSitting?0:((isRunning||keys.has('ShiftLeft')||keys.has('ShiftRight'))?3.8:1.25),spd=dt*moveSpeed;const oldX=pos.x,oldZ=pos.z;
+const groundStick=!inspectLock&&!aerial&&!isSitting&&depthMode!=='dive';
+const steering=stickSteering(yaw,mx,-my,dt,groundStick);
+if(steering){yaw=steering.yaw;xx=0;yy=-steering.forward;}
+else if(groundStick){xx-=mx;yy-=my;}
+if(steering||Math.hypot(xx,yy)>.10)miniNav.cancel('Joystick steering');
 const autoWalk=inspectLock?{walking:false}:miniNav.step(dt,moveSpeed);
 if(autoWalk.walking){yaw=autoWalk.yaw;}else{pos.x+=(Math.cos(yaw)*xx+Math.sin(yaw)*yy)*spd;pos.z+=(-Math.sin(yaw)*xx+Math.cos(yaw)*yy)*spd;}
 const r=Math.hypot(pos.x-CX,pos.z-CZ);if(r>338){pos.x=CX+(pos.x-CX)*338/r;pos.z=CZ+(pos.z-CZ)*338/r}let bed=ground(pos.x,pos.z);
@@ -1446,7 +1452,7 @@ if(!aerial&&depthMode!=='dive'){
 }
 const swim=bed<CY-.55;if(!aerial){if(swim&&depthMode==='dive'){pos.y=Math.min(CY-1.1,bed+1.7)}else{pos.y=swim?CY+.65:bed+(isSitting?1.05:1.7)}} // Camera tracks the cloned Gina player; first-person remains available in caves.
 const playerMoving=!inspectLock&&(Math.hypot(xx,yy)>.10||autoWalk.walking)&&!isSitting;
-if(playerMoving){
+if(steering){playerHeading=yaw;}else if(playerMoving){
  const dx=pos.x-oldX,dz=pos.z-oldZ;
  if(Math.hypot(dx,dz)>.0005){
   // Gina's native +Z front is offset by PI in her player controller; negate X so left/right face travel.
