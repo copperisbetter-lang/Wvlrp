@@ -1279,7 +1279,8 @@ gltf.load(new URL('../../prototypes/gina6-20261102/Gina_6_FITTED_GOLD_BIKINI.glb
 },undefined,error=>{diag.assets.Gina='FAILED';ginaIndicator.textContent='Gina failed to load: '+String(error?.message||error);diag.errors.push('Gina: '+String(error?.message||error));});
 
 const entryParams=new URLSearchParams(location.search);
-const firstPersonEntry=entryParams.get('spawn')==='lake'||entryParams.get('mode')==='first-person';
+const dadTrailEntry=entryParams.get('spawn')==='dad-trail';
+const firstPersonEntry=dadTrailEntry||entryParams.get('spawn')==='lake'||entryParams.get('mode')==='first-person';
 document.documentElement.toggleAttribute('data-stacey-first-person',firstPersonEntry);
 const playerAvatar='Gina 6 (player clone)';let chaseCamera=!firstPersonEntry;
 let inspectLock=false,inspectFrozen=false,inspectDistance=3.2,inspectAzimuth=0,inspectElevation=.20;
@@ -1401,6 +1402,14 @@ document.getElementById('inspectElbows').onclick=()=>showInspectionPose('elbows-
 document.getElementById('inspectSitOpen').onclick=()=>showInspectionPose('sit-open');
 document.getElementById('inspectStand').onclick=()=>showInspectionPose('stand');
 beach();
+ if(dadTrailEntry){
+  // Arrive on the dry south approach, facing across the shore to the lake.
+  const approachAngle=Math.PI/2+.12, approachRadius=outer(approachAngle)+36;
+  const x=CX+Math.cos(approachAngle)*approachRadius,z=CZ+Math.sin(approachAngle)*approachRadius;
+  pos.set(x,ground(x,z)+1.7,z);yaw=Math.atan2(x-CX,z-CZ);pitch=-.075;
+  playerHeading=yaw; syncPlayerCamera();
+  diag.assets['Dad campsite entry']='South approach, 36 m inland, facing Stacey Lake';
+ }
  if(new URLSearchParams(location.search).get('spawn')==='lake'){
    // Explicit homepage entry point: standing on the approved Stacey Lake beach.
    beach();diag.assets['Adventures game spawn']='Stacey Lake south shore';
