@@ -297,5 +297,39 @@ $('saveGLB').onclick=async()=>{if(!root)return;try{if(curveBase)$('applyString')
 $('saveOBJ').onclick=()=>{if(!root)return;try{if(curveBase)$('applyString').click();download(new Blob([new OBJExporter().parse(root)],{type:'text/plain'}),'edited-model.obj');status('OBJ export generated.')}catch(e){status('Export error: '+e.message)}};
 const clock=new T.Clock();function resize(){let r=stage.getBoundingClientRect();if(!r.width||!r.height)return;renderer.setSize(r.width,r.height,false);camera.aspect=r.width/r.height;camera.updateProjectionMatrix()}new ResizeObserver(resize).observe(stage);function tick(){requestAnimationFrame(tick);const delta=Math.min(clock.getDelta(),.05);mixer?.update(delta);if(activeClip&&!activeClip.paused)syncClip();orbit.update();renderer.render(scene,camera)}
 window.addEventListener('error',e=>status('Error: '+e.message));demo();resize();tick();
+
+// Private Character Vault bridge. Opt-in and restricted to the vault's exact
+// origin and this frame's parent. The editor itself remains the canonical page.
+if(new URLSearchParams(location.search).get('handoff')==='character-vault' && window.parent!==window){
+ const vault="https://wvlrp-character-vault.copperisbetter.chatgpt.site", ready='wvlrp:vault-ready:v1', model='wvlrp:vault-model:v1', done='wvlrp:vault-result:v1';
+ const reply=(ok,message)=>window.parent.postMessage({type:done,ok,message},vault);
+ status('Waiting for the private model…');
+ async function acceptVaultModel(e){
+  if(e.origin!==vault||e.source!==window.parent||e.data?.type!==model)return;
+  const {bytes,name}=e.data;
+  if(!(bytes instanceof ArrayBuffer)||bytes.byteLength<20||bytes.byteLength>64*1024*1024||typeof name!=='string'||!/^[a-z0-9 _.-]{1,70}\.glb$/i.test(name))return reply(false,'Invalid model file.');
+  const header=new DataView(bytes);
+  if(header.getUint32(0,true)!==0x46546c67||header.getUint32(4,true)!==2||header.getUint32(8,true)!==bytes.byteLength)return reply(false,'Incomplete GLB file.');
+  window.removeEventListener('message',acceptVaultModel);
+  try{
+   const g=await new GLTFLoader().parseAsync(bytes,'');
+   load(g.scene,g.animations,name.replace(/\.glb$/i,''));
+   const clip=g.animations.findIndex(c=>c.name==='Sing soft to loud');
+   if(clip>=0){
+    $('clips').value=String(clip);
+    const group=$('clips').closest('details');
+    if(group)group.open=true;
+    if(!$('vaultMic')){
+     const b=document.createElement('button');b.id='vaultMic';b.type='button';b.textContent='Play mic clip';
+     $('fit').before(b);
+     b.onclick=()=>{const p=$('play');$('clips').value=String(clip);p.click();};
+    }
+   }
+   reply(true,'Model ready.');
+  }catch(err){status('Import error: '+err.message);reply(false,'The editor could not read the saved model.');}
+ }
+ window.addEventListener('message',acceptVaultModel);
+ window.parent.postMessage({type:ready},vault);
+}
 </script>
 </body></html>
