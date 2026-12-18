@@ -108,7 +108,7 @@ $('fit').onclick=()=>frame();for(const [id,dir] of [['front',V(0,0,1)],['back',V
 function disposeVisual(obj){if(obj){scene.remove(obj);obj.geometry?.dispose();obj.material?.dispose()}}
 function clearCurveVisual(){disposeVisual(curveLine);curveLine=null}
 function cancelCurve(){if(curveBase){restore(curveBase);curveBase=null}curve=[];curveNormals=[];clearCurveVisual();$('pull').value=0;$('pullVal').textContent=$('stringBehavior').value==='tension'?'0%':'0';resetBanks(false)}
-function removeRoot(){stopClip();garments.length=0;refreshGarments();cancelCurve();disposeVisual(selectionDots);selectionDots=null;if(helper){scene.remove(helper);helper.dispose?.();helper=null}if(root){scene.remove(root);root.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(let m of [].concat(o.material))m.dispose()}})}mixer?.stopAllAction();root=null;mesh=null;keys=[];$('keyCount').textContent='0 recorded poses'}
+function removeRoot(){stopClip();clearVaultPlayback();garments.length=0;refreshGarments();cancelCurve();disposeVisual(selectionDots);selectionDots=null;if(helper){scene.remove(helper);helper.dispose?.();helper=null}if(root){scene.remove(root);root.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(let m of [].concat(o.material))m.dispose()}})}mixer?.stopAllAction();root=null;mesh=null;keys=[];$('keyCount').textContent='0 recorded poses'}
 function load(obj,animations=[],name='Model'){removeRoot();root=obj;root.name ||=name;scene.add(root);root.updateMatrixWorld(true);meshes=[];original=new WeakMap();root.traverse(o=>{if(o.isMesh&&o.geometry?.attributes.position){o.geometry=o.geometry.clone();o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();original.set(o,o.geometry.attributes.position.array.slice());meshes.push(o)}});if(!meshes.length){status('No editable meshes found.');return}clips=animations.slice();mixer=new T.AnimationMixer(root);updateClips();opts($('meshes'),meshes.map((m,i)=>m.name||'Mesh '+(i+1)));chooseMesh(0);frame();setMode('Orbit');status(name+' loaded. '+meshes.length+' editable mesh(es).')}
 const garments=[];
 let nextGarmentId=0;
@@ -295,7 +295,47 @@ $('makeClip').onclick=()=>{if(keys.length<2){status('Record at least two poses a
 function download(blob,name){let url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}
 $('saveGLB').onclick=async()=>{if(!root)return;try{if(curveBase)$('applyString').click();status('Exporting GLB…');let data=await new GLTFExporter().parseAsync(root,{binary:true,animations:clips,onlyVisible:false});download(new Blob([data],{type:'model/gltf-binary'}),'edited-model.glb');status('GLB export generated.')}catch(e){status('Export error: '+e.message)}};
 $('saveOBJ').onclick=()=>{if(!root)return;try{if(curveBase)$('applyString').click();download(new Blob([new OBJExporter().parse(root)],{type:'text/plain'}),'edited-model.obj');status('OBJ export generated.')}catch(e){status('Export error: '+e.message)}};
-const clock=new T.Clock();function resize(){let r=stage.getBoundingClientRect();if(!r.width||!r.height)return;renderer.setSize(r.width,r.height,false);camera.aspect=r.width/r.height;camera.updateProjectionMatrix()}new ResizeObserver(resize).observe(stage);function tick(){requestAnimationFrame(tick);const delta=Math.min(clock.getDelta(),.05);mixer?.update(delta);if(activeClip&&!activeClip.paused)syncClip();orbit.update();renderer.render(scene,camera)}
+// Vault playback keeps editor geometry intact and only swaps the draw geometry.
+ // Avoid uploading 64 full-size face morph layers to a phone GPU.
+let vaultPlayback=null;
+function clearVaultPlayback(){
+ if(!vaultPlayback)return;
+ vaultPlayback.forEach(e=>{if(e.draw&&e.draw!==e.mesh.geometry)e.draw.dispose();});
+ vaultPlayback=null;renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));resize();
+ $('vaultMic')?.remove();
+}
+function prepareVaultPlayback(){
+ vaultPlayback=meshes.filter(m=>m.geometry.morphTargetsRelative&&m.geometry.morphAttributes.position?.length)
+  .map(mesh=>({mesh,source:null,draw:null,baseVersion:-1,weights:[]}));
+ renderer.setPixelRatio(Math.min(devicePixelRatio,1));resize();
+}
+function renderScene(){
+ if(!vaultPlayback){renderer.render(scene,camera);return;}
+ const swaps=[];
+ try{
+  for(const e of vaultPlayback){
+   const m=e.mesh,source=m.geometry,base=source.attributes.position,targets=source.morphAttributes.position;
+   if(!targets?.length)continue;
+   const weights=m.morphTargetInfluences;
+   if(e.source!==source||e.targetCount!==targets.length){
+    e.draw?.dispose();e.draw=source.clone();e.draw.morphAttributes={};e.draw.morphTargetsRelative=false;
+    e.draw.attributes.position.setUsage(T.DynamicDrawUsage);
+    e.source=source;e.targetCount=targets.length;e.baseVersion=-1;e.weights=[];
+   }
+   if(e.baseVersion!==base.version||weights.some((w,i)=>w!==e.weights[i])){
+    const d=e.draw.attributes.position,out=d.array;out.set(base.array);
+    for(let k=0;k<weights.length;k++){
+     const w=weights[k],a=targets[k]?.array;if(!a||Math.abs(w)<1e-7)continue;
+     for(let i=0;i<out.length;i++)out[i]+=w*a[i];
+    }
+    d.needsUpdate=true;e.draw.boundingSphere=null;e.baseVersion=base.version;e.weights=weights.slice();
+   }
+   swaps.push([m,source]);m.geometry=e.draw;
+  }
+  renderer.render(scene,camera);
+ }finally{for(const [m,source] of swaps)m.geometry=source;}
+}
+const clock=new T.Clock();function resize(){let r=stage.getBoundingClientRect();if(!r.width||!r.height)return;renderer.setSize(r.width,r.height,false);camera.aspect=r.width/r.height;camera.updateProjectionMatrix()}new ResizeObserver(resize).observe(stage);function tick(){requestAnimationFrame(tick);const elapsed=clock.getDelta();const delta=Math.min(elapsed,vaultPlayback ? .35 : .05);mixer?.update(delta);if(activeClip&&!activeClip.paused)syncClip();orbit.update();renderScene()}
 window.addEventListener('error',e=>status('Error: '+e.message));demo();resize();tick();
 
 // Private Character Vault bridge. Opt-in and restricted to the vault's exact
@@ -314,17 +354,19 @@ if(new URLSearchParams(location.search).get('handoff')==='character-vault' && wi
   try{
    const g=await new GLTFLoader().parseAsync(bytes,'');
    load(g.scene,g.animations,name.replace(/\.glb$/i,''));
+   prepareVaultPlayback();
    const clip=g.animations.findIndex(c=>c.name==='Sing soft to loud');
    if(clip>=0){
     $('clips').value=String(clip);
     const group=$('clips').closest('details');
     if(group)group.open=true;
     if(!$('vaultMic')){
-     const b=document.createElement('button');b.id='vaultMic';b.type='button';b.textContent='Play mic clip';
+     const b=document.createElement('button');b.id='vaultMic';b.type='button';b.textContent='Play mic clip';b.style.borderColor='#8de1bd';
      $('fit').before(b);
      b.onclick=()=>{const p=$('play');$('clips').value=String(clip);p.click();};
     }
    }
+   if(clip>=0&&new URLSearchParams(location.search).get('play')==='mic')$('vaultMic')?.click();
    reply(true,'Model ready.');
   }catch(err){status('Import error: '+err.message);reply(false,'The editor could not read the saved model.');}
  }
