@@ -108,7 +108,7 @@ $('fit').onclick=()=>frame();for(const [id,dir] of [['front',V(0,0,1)],['back',V
 function disposeVisual(obj){if(obj){scene.remove(obj);obj.geometry?.dispose();obj.material?.dispose()}}
 function clearCurveVisual(){disposeVisual(curveLine);curveLine=null}
 function cancelCurve(){if(curveBase){restore(curveBase);curveBase=null}curve=[];curveNormals=[];clearCurveVisual();$('pull').value=0;$('pullVal').textContent=$('stringBehavior').value==='tension'?'0%':'0';resetBanks(false)}
-function removeRoot(){stopClip();clearVaultPlayback();garments.length=0;refreshGarments();cancelCurve();disposeVisual(selectionDots);selectionDots=null;if(helper){scene.remove(helper);helper.dispose?.();helper=null}if(root){scene.remove(root);root.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(let m of [].concat(o.material))m.dispose()}})}mixer?.stopAllAction();root=null;mesh=null;keys=[];$('keyCount').textContent='0 recorded poses'}
+function removeRoot(){endAshleySpeech();$('ashleySpeech')?.remove();stopClip();clearVaultPlayback();garments.length=0;refreshGarments();cancelCurve();disposeVisual(selectionDots);selectionDots=null;if(helper){scene.remove(helper);helper.dispose?.();helper=null}if(root){scene.remove(root);root.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(let m of [].concat(o.material))m.dispose()}})}mixer?.stopAllAction();root=null;mesh=null;keys=[];$('keyCount').textContent='0 recorded poses'}
 function load(obj,animations=[],name='Model'){removeRoot();root=obj;root.name ||=name;scene.add(root);root.updateMatrixWorld(true);meshes=[];original=new WeakMap();root.traverse(o=>{if(o.isMesh&&o.geometry?.attributes.position){o.geometry=o.geometry.clone();o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();original.set(o,o.geometry.attributes.position.array.slice());meshes.push(o)}});if(!meshes.length){status('No editable meshes found.');return}clips=animations.slice();mixer=new T.AnimationMixer(root);updateClips();opts($('meshes'),meshes.map((m,i)=>m.name||'Mesh '+(i+1)));chooseMesh(0);frame();setMode('Orbit');status(name+' loaded. '+meshes.length+' editable mesh(es).')}
 const garments=[];
 let nextGarmentId=0;
@@ -279,6 +279,7 @@ function stopClip(){mixer?.stopAllAction();activeClip=null;syncClip()}
 function updateClips(){opts($('clips'),clips.map(c=>c.name||'Animation'),'No animation clips');$('play').disabled=!clips.length;syncClip()}
 $('clips').onchange=stopClip;
 $('play').onclick=()=>{
+ endAshleySpeech('Speech stopped.');
  const c=clips[+$('clips').value];if(!c||!mixer)return;
  stopClip();activeClip=mixer.clipAction(c).reset().play();activeClip.setEffectiveTimeScale(+$('clipSpeed').value);syncClip();setMode('Orbit');
 };
@@ -335,7 +336,138 @@ function renderScene(){
   renderer.render(scene,camera);
  }finally{for(const [m,source] of swaps)m.geometry=source;}
 }
-const clock=new T.Clock();function resize(){let r=stage.getBoundingClientRect();if(!r.width||!r.height)return;renderer.setSize(r.width,r.height,false);camera.aspect=r.width/r.height;camera.updateProjectionMatrix()}new ResizeObserver(resize).observe(stage);function tick(){requestAnimationFrame(tick);const elapsed=clock.getDelta();const delta=Math.min(elapsed,vaultPlayback ? .35 : .05);mixer?.update(delta);if(activeClip&&!activeClip.paused)syncClip();orbit.update();renderScene()}
+// Ashley's typed speech uses the browser voice; pose timing is estimated
+// between reported word boundaries (some phone voices report none).
+let ashleySpeech=null;
+const speechShapes=[
+ ['JawOpen','LipSeal','LipsPucker','LipsFunnel','MouthStretch_L','MouthStretch_R','LipBite_FV','UpperLipRaise'],
+ {
+  rest:[0,0,0,0,0,0,0,0],
+  shut:[.009,.78,0,0,0,0,0,0],
+  fv:[.12,0,0,0,0,0,.55,.12],
+  th:[.24,0,0,0,.12,.12,0,.06],
+  sh:[.19,0,.29,.31,0,0,0,0],
+  ah:[.59,0,0,0,.05,.05,0,.08],
+  ee:[.28,0,0,0,.29,.29,0,.09],
+  oh:[.44,0,.13,.55,0,0,0,0],
+  oo:[.23,0,.56,.31,0,0,0,0],
+  mid:[.18,0,0,0,.07,.07,0,0]
+ }
+];
+
+function speechPlan(text){
+ const nodes=[], starts=new Map();
+ let secs=0;
+ function add(shape,span){nodes.push({shape,at:secs,span});secs+=span;}
+ function say(word){
+  for(let i=0;i<word.length;){
+   const pair=word.slice(i,i+2), c=word[i];
+   if(/^(ph|th|sh|ch|oo|ou|ow|ee|ea|ai|ay|oh|oi|ew|wh)$/.test(pair)){
+    const shape=pair==='ph'?'fv':pair==='th'?'th':/sh|ch/.test(pair)?'sh':/ee|ea|ai|ay/.test(pair)?'ee':/oh|ow|oi/.test(pair)?'oh':'oo';
+    add(shape,/^(ph|th|sh|ch)$/.test(pair)?.072:.129);i+=2;continue;
+   }
+   if(c==="'"||c==='’'||(c==='e'&&i===word.length-1&&word.length>=4&&/[aeiou]/.test(word.slice(0,-1)))){i++;continue;}
+   if(/[bmp]/.test(c))add('shut',.064);
+   else if(/[fv]/.test(c))add('fv',.071);
+   else if(/[ay]/.test(c))add('ah',.126);
+   else if(/[ei]/.test(c))add('ee',.105);
+   else if(c==='o')add('oh',.122);
+   else if(/[uwq]/.test(c))add('oo',.119);
+   else if(/[sxzj]/.test(c))add('sh',.060);
+   else if(/[0-9]/.test(c)){add('mid',.075);add('ah',.096);}
+   else add('mid',.052);
+   i++;
+  }
+ }
+ const wordOrMark=/[a-z0-9]+(?:['’][a-z]+)?|[.!?,;:—–]/gi;
+ for(const token of text.matchAll(wordOrMark)){
+  const v=token[0].toLowerCase();
+  if(/^[a-z0-9]/.test(v)){starts.set(token.index,secs);say(v);add('rest',.036);}
+  else add('rest',/[.!?]/.test(v)?.218:.134);
+ }
+ add('rest',.15);
+ return {nodes,starts,secs};
+}
+function mountAshleySpeech(){
+ if($('ashleySpeech') || !root || !meshes.some(m=>Object.hasOwn(m.morphTargetDictionary??{},'JawOpen')))return;
+ const panel=document.createElement('details'); panel.id='ashleySpeech';panel.className='group';panel.open=true;
+ panel.innerHTML='<summary>Make Ashley speak</summary><label for="ashleyLine">Type a line</label><textarea id="ashleyLine" rows="2" maxlength="180" style="width:100%;padding:7px;box-sizing:border-box;background:#13191e;color:#fff;border:1px solid #47545b;border-radius:5px;font:inherit" placeholder="Welcome to The Wild."></textarea><div class="row" style="margin-top:6px"><button type="button" id="ashleySpeak">Speak</button><button type="button" id="ashleySpeakStop" disabled>Stop</button></div><p id="ashleySpeechState" class="muted" role="status" style="margin:7px 0 0">Uses your device’s voice. Lip sync is approximate.</p>';
+ const statusBox=$('status');statusBox.before(panel);
+ $('ashleySpeak').onclick=()=>startAshleySpeech($('ashleyLine').value.trim()||'Welcome to The Wild.');
+ $('ashleySpeakStop').onclick=()=>endAshleySpeech('Stopped.');
+ $('ashleyLine').onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter')$('ashleySpeak').click();};
+}
+function endAshleySpeech(message='',cancel=true){
+ const s=ashleySpeech;if(!s)return;
+ ashleySpeech=null;
+ if(s.timer)clearTimeout(s.timer);
+ if(cancel)window.speechSynthesis?.cancel();
+ for(const {mesh,base,id} of s.mouths)id.forEach((i,k)=>{if(i>=0)mesh.morphTargetInfluences[i]=base[k];});
+ if(s.jaw)s.jaw.position.copy(s.jaw0);
+ if(s.tongue)s.tongue.position.copy(s.tongue0);
+ if($('ashleySpeakStop'))$('ashleySpeakStop').disabled=true;
+ if(message&&$('ashleySpeechState'))$('ashleySpeechState').textContent=message;
+}
+function startAshleySpeech(text){
+ const status=$('ashleySpeechState'), synth=window.speechSynthesis;
+ if(!synth||!window.SpeechSynthesisUtterance){status.textContent='This browser does not expose text-to-speech. Try opening this viewer in Chrome.';return;}
+ stopClip();endAshleySpeech();
+ const plan=speechPlan(text);
+ if(!plan.starts.size){status.textContent='Type a short English line for Ashley to say.';return;}
+ const mouths=meshes.filter(m=>Object.hasOwn(m.morphTargetDictionary??{},'JawOpen')).map(mesh=>{
+  const id=speechShapes[0].map(n=>mesh.morphTargetDictionary[n]??-1);
+  return {mesh,id,base:id.map(i=>i<0?0:mesh.morphTargetInfluences[i])};
+ });
+ const jaw=root.getObjectByName('LowerJaw'), tongue=root.getObjectByName('Tongue');
+ const u=new SpeechSynthesisUtterance(text);
+ u.lang='en-US';u.rate=.96;u.pitch=1.04;
+ const voices=synth.getVoices().filter(v=>/^en(-|$)/i.test(v.lang)&&v.localService);
+ const preferred=voices.find(v=>/jenny|samantha|aria|zira|female|sara|karen|ava/i.test(v.name)&&v.lang==='en-US')??voices.find(v=>v.lang==='en-US')??voices[0];
+ if(preferred){u.voice=preferred;u.lang=preferred.lang;}
+ setMode('Orbit');
+ const state={u,plan,mouths,jaw,jaw0:jaw?.position.clone(),tongue,tongue0:tongue?.position.clone(),ready:false,anchor:0,anchorT:0,lastBoundary:0,lastExpected:0,speed:1,playhead:0,timer:null};
+ ashleySpeech=state;$('ashleySpeakStop').disabled=false;status.textContent='Starting voice…';
+ u.onstart=()=>{
+  if(ashleySpeech!==state)return;
+  clearTimeout(state.timer);state.ready=true;state.anchorT=performance.now();status.textContent='Ashley is speaking…';
+  state.timer=setTimeout(()=>{if(ashleySpeech===state)endAshleySpeech('Speech took too long. Try a shorter line.');},Math.max(13000,(plan.secs+8)*1800));
+ };
+ u.onboundary=e=>{
+  if(ashleySpeech!==state||!state.ready||e.name==='sentence')return;
+  const expected=plan.starts.get(e.charIndex);
+  if(expected===undefined||expected<=state.lastExpected)return;
+  const now=performance.now(), dt=(now-(state.lastBoundary||state.anchorT))/1000;
+  if(dt>.080)state.speed=.65*state.speed+.35*Math.max(.52,Math.min(1.8,(expected-state.lastExpected)/dt));
+  state.anchor=expected;state.anchorT=now;state.lastBoundary=now;state.lastExpected=expected;
+ };
+ u.onend=()=>{if(ashleySpeech===state)endAshleySpeech('Finished.',false);};
+ u.onerror=e=>{if(ashleySpeech===state)endAshleySpeech(e.error==='not-allowed'?'Sound was blocked. Open the viewer in Chrome and tap Speak.':'No voice played. Check your phone’s text-to-speech voice and media volume.',false);};
+ state.timer=setTimeout(()=>{if(ashleySpeech===state&&!state.ready)endAshleySpeech('The voice did not start. Check Android text-to-speech or open the viewer in Chrome.');},7000);
+ try{synth.speak(u);}catch{endAshleySpeech('The voice could not start in this browser.');}
+}
+function speechPose(plan,position){
+ const sequence=plan.nodes;
+ let lo=0,hi=sequence.length-1;
+ while(lo<hi){const m=(lo+hi+1)>>1;if(sequence[m].at<=position)lo=m;else hi=m-1;}
+ const frame=sequence[lo], shapes=speechShapes[1], val=shapes[frame.shape];
+ const p=(position-frame.at)/frame.span;
+ const eased=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
+ const prev=sequence[lo-1]?.shape||'rest', next=sequence[lo+1]?.shape||'rest';
+ const l=p<.27?(1-eased(p/.27))*.48:0,r=p>.72?eased((p-.72)/.28)*.48:0;
+ return val.map((v,i)=>v*(1-l-r)+shapes[prev][i]*l+shapes[next][i]*r);
+}
+function updateAshleySpeech(now,dt){
+ const s=ashleySpeech;if(!s?.ready)return;
+ const target=s.anchor+(now-s.anchorT)*s.speed/1000;
+ // Re-sync smoothly on word marks. Boundary-less voices use a running estimate.
+ const correction=Math.max(-.13,Math.min(.17,target-s.playhead));
+ s.playhead+=correction*Math.min(1,dt*21);
+ const shape=speechPose(s.plan,s.playhead);
+ for(const {mesh,id} of s.mouths)id.forEach((i,k)=>{if(i>=0)mesh.morphTargetInfluences[i]=shape[k];});
+ if(s.jaw&&s.jaw0){s.jaw.position.copy(s.jaw0);s.jaw.position.y-=shape[0]*.029;s.jaw.position.z-=shape[0]*.010;}
+}
+
+const clock=new T.Clock();function resize(){let r=stage.getBoundingClientRect();if(!r.width||!r.height)return;renderer.setSize(r.width,r.height,false);camera.aspect=r.width/r.height;camera.updateProjectionMatrix()}new ResizeObserver(resize).observe(stage);function tick(){requestAnimationFrame(tick);const elapsed=clock.getDelta();const delta=Math.min(elapsed,vaultPlayback ? .35 : .05);mixer?.update(delta);updateAshleySpeech(performance.now(),delta);if(activeClip&&!activeClip.paused)syncClip();orbit.update();renderScene()}
 window.addEventListener('error',e=>status('Error: '+e.message));demo();resize();tick();
 
 // Private Character Vault bridge. Opt-in and restricted to the vault's exact
@@ -355,6 +487,7 @@ if(new URLSearchParams(location.search).get('handoff')==='character-vault' && wi
    const g=await new GLTFLoader().parseAsync(bytes,'');
    load(g.scene,g.animations,name.replace(/\.glb$/i,''));
    prepareVaultPlayback();
+   mountAshleySpeech();
    const clip=g.animations.findIndex(c=>c.name==='Sing soft to loud');
    if(clip>=0){
     $('clips').value=String(clip);
