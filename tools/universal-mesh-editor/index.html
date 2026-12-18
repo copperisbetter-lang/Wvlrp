@@ -340,7 +340,7 @@ function renderScene(){
 // between reported word boundaries (some phone voices report none).
 let ashleySpeech=null;
 const speechShapes=[
- ['JawOpen','LipSeal','LipsPucker','LipsFunnel','MouthStretch_L','MouthStretch_R','LipBite_FV','UpperLipRaise'],
+ ['JawOpen','LipSeal','LipsPucker','LipsFunnel','MouthStretch_L','MouthStretch_R','LipBite_FV','UpperLipRaise','Smile_L','Smile_R','CheekLift_L','CheekLift_R','Dimple_L','Dimple_R'],
  {
   rest:[0,0,0,0,0,0,0,0],
   shut:[.009,.78,0,0,0,0,0,0],
@@ -440,7 +440,12 @@ function startAshleySpeech(text){
   if(dt>.080)state.speed=.65*state.speed+.35*Math.max(.52,Math.min(1.8,(expected-state.lastExpected)/dt));
   state.anchor=expected;state.anchorT=now;state.lastBoundary=now;state.lastExpected=expected;
  };
- u.onend=()=>{if(ashleySpeech===state)endAshleySpeech('Finished.',false);};
+ u.onend=()=>{
+  if(ashleySpeech!==state)return;
+  if(!state.ready){endAshleySpeech('Finished.',false);return;}
+  clearTimeout(state.timer);state.finishedAt=performance.now();
+  state.timer=setTimeout(()=>{if(ashleySpeech===state)endAshleySpeech('Finished.',false);},900);
+ };
  u.onerror=e=>{if(ashleySpeech===state)endAshleySpeech(e.error==='not-allowed'?'Sound was blocked. Open the viewer in Chrome and tap Speak.':'No voice played. Check your phone’s text-to-speech voice and media volume.',false);};
  state.timer=setTimeout(()=>{if(ashleySpeech===state&&!state.ready)endAshleySpeech('The voice did not start. Check Android text-to-speech or open the viewer in Chrome.');},7000);
  try{synth.speak(u);}catch{endAshleySpeech('The voice could not start in this browser.');}
@@ -462,8 +467,32 @@ function updateAshleySpeech(now,dt){
  // Re-sync smoothly on word marks. Boundary-less voices use a running estimate.
  const correction=Math.max(-.13,Math.min(.17,target-s.playhead));
  s.playhead+=correction*Math.min(1,dt*21);
- const shape=speechPose(s.plan,s.playhead);
- for(const {mesh,id} of s.mouths)id.forEach((i,k)=>{if(i>=0)mesh.morphTargetInfluences[i]=shape[k];});
+ let shape=speechPose(s.plan,s.playhead);
+ const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
+ const ending=s.finishedAt==null?null:(now-s.finishedAt)/1000;
+ let strength;
+ if(ending!==null){
+  const decay=1-smooth((ending-.18)/.51);
+  shape=(s.finishShape??=s.lastShape??shape).map(w=>w*(1-smooth(ending/.12)));
+  strength=.36*smooth(ending/.19)*decay;
+ }else{
+  s.lastShape=shape;
+  const clear=1-Math.max(shape[1]*.98,shape[2]*.79,shape[3]*.76,shape[6]*.92,shape[0]*.54);
+  const opening=smooth(s.playhead/.35);
+  const pause=(1-smooth(shape[0]/.33))*(1-shape[1]);
+  const level=opening*(.12+.17*pause)*Math.max(0,clear);
+  s.smile=(s.smile??0)+(level-(s.smile??0))*Math.min(1,dt*14);
+  strength=Math.min(s.smile,.30*(1-.84*Math.max(shape[1],shape[2],shape[6])));
+ }
+ const pose=[...shape,strength*.92,strength,strength*.44,strength*.46,strength*.43,strength*.50];
+ for(const {mesh,id,base} of s.mouths)id.forEach((i,k)=>{
+  if(i<0)return;
+  if(k<8)mesh.morphTargetInfluences[i]=pose[k];
+  else {
+   const preserve=1-Math.max(shape[1]*.8,shape[2]*.45,shape[6]*.45);
+   mesh.morphTargetInfluences[i]=Math.max(pose[k],base[k]*preserve);
+  }
+ });
  if(s.jaw&&s.jaw0){s.jaw.position.copy(s.jaw0);s.jaw.position.y-=shape[0]*.029;s.jaw.position.z-=shape[0]*.010;}
 }
 
